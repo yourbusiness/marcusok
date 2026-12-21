@@ -1052,19 +1052,13 @@ entry.timer = setTimeout(() => {
 
 ## 取消与派发
 
-```mermaid {theme: 'base', themeVariables: { primaryColor: '#182338', primaryTextColor: '#e2e8f0', primaryBorderColor: '#6366f1', lineColor: '#64748b', fontSize: '14px' }, scale: 0.68}
-flowchart TB
-  A["enqueue"] --> B{"已 aborted?"}
-  B -- "是" --> C["立即 reject"]
-  B -- "否" --> D["登记 abort 监听 → 入队 → dispatchNext"]
-  D --> E{"active 空闲?"}
-  E -- "是" --> F["队首 → Worker → postMessage"]
-  E -- "否" --> G["排队等待"]
-  F --> H{"事件"}
-  H -- "成功 / 失败响应" --> I["resolve / reject → dispatchNext"]
-  H -- "活动请求 abort / 超时" --> J["terminate → reject → dispatchNext"]
-  G -- "排队中 abort" --> K["移出队列 → reject（不 terminate）"]
-```
+| 场景                  | 行为                                          | 说明                                                |
+| --------------------- | --------------------------------------------- | --------------------------------------------------- |
+| 入队前已 aborted      | 立即 reject                                   | 不注册监听、不进队列                                |
+| 排队中 abort          | 移出队列 → reject                             | 不触碰当前 Worker                                   |
+| 活动请求 abort / 超时 | terminate 当前 Worker → reject → dispatchNext | 排队请求由新 Worker 继续处理                        |
+| 成功 / 失败响应       | resolve / reject → dispatchNext               | 校验 `active.worker === w && active.id === data.id` |
+| postMessage 同步抛错  | 只 reject 当前请求，保留健康 Worker           | 如不可克隆 payload 触发 `DataCloneError`            |
 
 单请求在途（FIFO）——共享 Worker 的固有限制，但并发导出互不误伤
 
