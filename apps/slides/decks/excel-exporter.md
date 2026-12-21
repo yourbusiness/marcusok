@@ -14,16 +14,11 @@ class: text-center
 
 # @marcusok/excel-exporter
 
-<h3 v-motion
-  :initial="{ y: 20, opacity: 0 }"
-  :enter="{ y: 0, opacity: 1, transition: { duration: 640, delay: 160, ease: 'easeOut' } }"
->数据规模 × 保真度 × 运行环境</h3>
-
 <p v-motion
   :initial="{ opacity: 0 }"
-  :enter="{ opacity: 1, transition: { duration: 640, delay: 320 } }"
+  :enter="{ opacity: 1, transition: { duration: 640, delay: 200 } }"
   class="text-slate-400"
->前端基础设施 · 内部技术分享 · 2026-12</p>
+>2026-12</p>
 
 <!--
 开场 30 秒定位：一个面向前端管理后台的 Excel 导出引擎。
@@ -40,10 +35,10 @@ class: text-center
 <div>
 
 - **样式保真 vs 大文件吞吐** — Workbook 到 5 万行量级后超线性悬崖：100k 行 17.5s（Chrome 6 列），Fast stream 仅 ~0.8s
-- **主线程不能卡死** — 浏览器 ≥ 20k 行或 ≥ 25 万格自动进 Worker
+- **主线程不能卡死** — 浏览器自动模式 ≥ 20k 行或 ≥ 25 万格进 Worker
 - **一致性是契约** — 跨路径存储值、日期、进度 0→1、失败结果完全一致
 
-<p class="mt-4 text-slate-400">marcusok 的 Excel 导出引擎（同仓另有 Excel / Word / PDF / PPT 预览）；调用方只写一份声明式配置，规模由 <code>pickMode</code> 自动选路。</p>
+<p class="mt-4 text-slate-400">调用方只写一份声明式配置，规模由 <code>pickMode</code> 自动选路。</p>
 
 </div>
 
@@ -51,8 +46,8 @@ class: text-center
 
 <div class="src">用法示例</div>
 
+<!-- prettier-ignore -->
 ```ts
-// prettier-ignore
 const result = await exportExcel({
   filename: "sales-2026",
   sheets: [{
@@ -111,7 +106,7 @@ degradedFeatures 显式告知调用方，而不是静默改变结果。
 
 **exportEcharts(options)** — 图表适配器
 
-类目轴 / 饼图 / 散点转表格数据；`wide` / `long` 两种布局
+类目轴 / 饼图 / 散点转表格数据；类目轴支持 wide / long 布局
 
 </div>
 
@@ -234,7 +229,7 @@ dataStyle / indexColumn（exportEcharts 没有这两个选项）。
 
 </div>
 
-<p class="text-center text-xs text-slate-400 mt-4">主线：一份配置 → 自动选路 → 三条执行路径（两个产出引擎）→ 同一份语义 ｜ 30~45 分钟 + Q&amp;A ｜ 收尾：性能基准 · 设计取舍 · 在线演示 ｜ 细节深潜见 Backup</p>
+<p class="text-center text-xs text-slate-400 mt-4">主线：一份配置 → 自动选路 → 三条执行路径（两个产出引擎）→ 同一份语义</p>
 
 <!--
 代码片段多摘自 packages/excel-exporter/src 真实源码；个别为等价整理，
@@ -328,13 +323,11 @@ dataStyle / indexColumn（exportEcharts 没有这两个选项）。
 
 <div>
 
-**默认进度遮罩**（2.8.0 起）
+**默认进度遮罩**
 
 - 浏览器默认开启；`overlay: false` 零开销直通
-- `delayMs 200` / `minVisibleMs 300` / `fadeOutMs 150`：快任务不闪烁
-- 由 `onProgress` 链式驱动；Workbook 无中间进度，保持不确定态 spin
-- Node / SSR 返回空操作句柄，无任何副作用
-- 遮罩内部异常全部吞掉，不允许增强 UI 弄挂导出
+- 由 `onProgress` / `onPhase` 链式驱动；Workbook 无中间进度，保持不确定态
+- Node / SSR 返回空操作句柄；遮罩内部异常全部吞掉
 
 </div>
 
@@ -382,7 +375,7 @@ return { mode: "main" };
 ```
 ````
 
-<p class="text-xs text-slate-400 -mt-2">等价最短路合并展示（原实现分显式 / auto 两段）；完整实现见 src/routing.ts</p>
+<p class="text-xs text-slate-400 -mt-2">最短路合并展示；完整实现见 src/routing.ts</p>
 
 <!--
 关键点：workerMode 字段必须保留——index.ts 以 picked.workerMode !== "stream"
@@ -422,13 +415,13 @@ flowchart LR
 
 <div class="kicker"><mdi-speedometer /> 单元格预算的实测依据</div>
 
-| 规模                       | 路径                         | 实测（Node 24.21） |
-| -------------------------- | ---------------------------- | ------------------ |
-| 40k 行 × 50 列（200 万格） | Workbook                     | ~6.3s、RSS +1.2 GB |
-| 同规模                     | Fast stream                  | ~1s、RSS +58 MB    |
-| 60k 行 × 20 列（120 万格） | stream                       | ~978ms、+58 MB     |
-| 20k × 100（200 万格）      | Workbook 成本（auto→stream） | ~3.2s / +258 MB    |
-| 20k × 50（100 万格）       | Workbook                     | ~1.6s              |
+| 规模                       | 路径                            | 实测（Node 24.21） |
+| -------------------------- | ------------------------------- | ------------------ |
+| 40k 行 × 50 列（200 万格） | Workbook                        | ~6.3s、RSS +1.2 GB |
+| 同规模                     | Fast stream                     | ~1s、RSS +58 MB    |
+| 60k 行 × 20 列（120 万格） | stream                          | ~978ms、+58 MB     |
+| 20k × 100（200 万格）      | Workbook 实测（auto 送 stream） | ~3.2s / +258 MB    |
+| 20k × 50（100 万格）       | Workbook                        | ~1.6s              |
 
 150 万格挡住 200 万格宽表，给 100 万格留余量
 
@@ -596,7 +589,7 @@ xlsx (zipSync level 1 — 低压缩换吞吐)
 
 10 万行 × 6 列 ≈ **0.8s**；无格式需求时完全不输出 styles.xml
 
-<p class="text-sm text-slate-400 mt-2">同步整表在内存组装 XML，放弃理论最优内存占用，换取极低常数开销；不依赖 WASM，也是 WASM 不可用时的兜底路径</p>
+<p class="text-sm text-slate-400 mt-2">同步整表组装 XML：以内存换吞吐；无 WASM，也是兜底路径</p>
 
 <!--
 同步、整表在内存组装 XML：放弃理论最优内存占用，换取极低常数开销。
@@ -723,7 +716,7 @@ sequenceDiagram
   Note over W: 失败 → { id, ok: false, error }
 ```
 
-单文件自包含 ESM——浏览器模块 Worker 解析不了裸说明符；`init` 仅在真正初始化 WASM 时上报（已缓存 / stream 模式不报）
+单文件自包含 ESM，零 import；`init` 仅在真正初始化 WASM 时上报
 
 <!--
 worker 端 initWasm 按 URL 字符串归一缓存（URL 对象经结构化克隆每次都是
@@ -736,14 +729,15 @@ payload 剥离（函数/AbortSignal/overlay）与超时时钟细节放 Backup。
 
 ## 降级链
 
-| 失败场景                                      | 处理                       | 说明                                               |
-| --------------------------------------------- | -------------------------- | -------------------------------------------------- |
-| 用户取消（AbortError）                        | 直接返回 AbortError        | 不进降级链                                         |
-| Worker 超时 / `terminateWorker`（noFallback） | 直接失败                   | 主线程重跑同样会冻结，由调用方重试或拆分输入       |
-| Worker 其他失败 · 内部 workbook               | 主线程重跑 Workbook        | 再失败 → Fast stream 兜底 + 降级标记               |
-| Worker 其他失败 · 内部 stream                 | 主线程重跑同一 fast stream | 仍失败即终态，不做无意义的第三次构建               |
-| 主线程 main 失败                              | Fast stream 兜底           | 成功时 `error` 携带降级原因，`success` 仍为 `true` |
-| WebAssembly 不可用（需要 WASM 的路径）        | 直接 Fast stream           | 不经过 Worker，无 styled 路径可回退                |
+| 失败场景                               | 处理                       | 说明                                                      |
+| -------------------------------------- | -------------------------- | --------------------------------------------------------- |
+| 用户取消（AbortError）                 | 直接返回 AbortError        | 不进降级链                                                |
+| Worker 超时（noFallback）              | 直接失败                   | 主线程重跑同样会冻结，由调用方重试或拆分输入              |
+| `terminateWorker`（noFallback）        | 直接失败                   | 主动终止（换配置 / 页面收尾）；不把已终止的工作搬回主线程 |
+| Worker 其他失败 · 内部 workbook        | 主线程重跑 Workbook        | 再失败 → Fast stream 兜底 + 降级标记                      |
+| Worker 其他失败 · 内部 stream          | 主线程重跑同一 fast stream | 仍失败即终态，不做无意义的第三次构建                      |
+| 主线程 main 失败                       | Fast stream 兜底           | 成功时 `error` 携带降级原因，`success` 仍为 `true`        |
+| WebAssembly 不可用（需要 WASM 的路径） | 直接 Fast stream           | 不经过 Worker，无 styled 路径可回退                       |
 
 主线程 stream 失败为终态——同一输入确定性复现
 
@@ -772,7 +766,7 @@ layout: section
 
 ---
 
-## flattenColumnTree：一次展开，三路共用
+## flattenColumnTree：一次展开，两条引擎共用
 
 <div class="grid grid-cols-2 gap-10 items-center">
 
@@ -791,7 +785,7 @@ layout: section
 
 <div class="text-sm">
 
-五个产物，三路共用：
+五个产物，两条引擎共用：
 
 - `leaves` — 金额、数量、客户
 - `headerRowCount` = 2
@@ -906,7 +900,7 @@ validateMerges 旧实现 O(n²) 在 4 万条合并约 1s，属用户输入可触
 | 100,000 行 × 6 列         | Workbook 遗留路径  | 17.5s（悬崖） |
 | 100k × 6 克隆 postMessage | Worker 序列化      | ~94ms         |
 
-<p class="text-xs text-slate-400 mt-2">表内为真实 Chrome（6 列混合类型）实测；Node Vitest（4 列精简集）以 200 / 500 / 1000ms 为产品 SLA：CI 设 <code>RUN_PERF=0</code> 跳过，发版流水线 <code>PERF_SLACK=4</code> 作为数量级回归门</p>
+<p class="text-xs text-slate-400 mt-2">Node Vitest（4 列精简集）SLA：200 / 500 / 1000ms</p>
 
 <!--
 toBuffer 约 5.5 万行后超线性 → 路由阈值设在 5 万行。
@@ -968,7 +962,7 @@ transition: none
 
 <iframe src="https://yourbusiness.github.io/marcusok/zh/play" class="w-full flex-1 min-h-0 rounded border" title="excel-exporter 在线演示"></iframe>
 
-<p class="text-xs text-slate-400 mt-2 mb-0">文档站：<a href="https://yourbusiness.github.io/marcusok/zh/play">yourbusiness.github.io/marcusok/zh/play</a> · 需联网访问 GitHub Pages；离线演示请本地运行 <code>pnpm dev:play</code></p>
+<p class="text-xs text-slate-400 mt-2 mb-0">在线演示：<a href="https://yourbusiness.github.io/marcusok/zh/play">yourbusiness.github.io/marcusok/zh/play</a></p>
 
 </div>
 
@@ -1004,18 +998,18 @@ layout: section
 
 ## 常量速查
 
-| 常量 / 默认值                   | 值                 |
-| ------------------------------- | ------------------ |
-| `STREAM_ROW_THRESHOLD`          | 50,000             |
-| `STREAM_CELL_THRESHOLD`         | 1,500,000          |
-| `WORKER_ROW_THRESHOLD`          | 20,000             |
-| `WORKER_CELL_THRESHOLD`         | 250,000            |
-| `INDEX_PROP`                    | `"__index__"`      |
-| Excel 最大行 / 列               | 1,048,576 / 16,384 |
-| 流式进度节流                    | 每 1,000 行        |
-| 遮罩 `delayMs` / `minVisibleMs` | 200 / 300 ms       |
-| WASM `timeoutMs` / `maxRetries` | 10,000ms / 3       |
-| Worker `workerTimeoutMs`        | 120,000ms          |
+| 常量 / 默认值                                 | 值                 |
+| --------------------------------------------- | ------------------ |
+| `STREAM_ROW_THRESHOLD`                        | 50,000             |
+| `STREAM_CELL_THRESHOLD`                       | 1,500,000          |
+| `WORKER_ROW_THRESHOLD`                        | 20,000             |
+| `WORKER_CELL_THRESHOLD`                       | 250,000            |
+| `INDEX_PROP`                                  | `"__index__"`      |
+| Excel 最大行 / 列                             | 1,048,576 / 16,384 |
+| 流式进度节流                                  | 每 1,000 行        |
+| 遮罩 `delayMs` / `minVisibleMs` / `fadeOutMs` | 200 / 300 / 150 ms |
+| WASM `timeoutMs` / `maxRetries`               | 10,000ms / 3       |
+| Worker `workerTimeoutMs`                      | 120,000ms          |
 
 <style>
 .slidev-layout table { font-size: 0.72em; }
@@ -1029,10 +1023,11 @@ layout: section
 
 <div class="src">src/index.ts</div>
 
-```ts {7-12}
+```ts {8-13}
 function guardCallback(cb) {
   if (!cb) return cb;
-  const warn = (e) => console.warn("[excel-exporter] callback threw", e);
+  const warn = (e) =>
+    console.warn("[excel-exporter] user callback threw; ignoring", e);
   return (...args) => {
     try {
       const result = cb(...args);
@@ -1064,11 +1059,12 @@ worker 成功后的 onProgress(1) 抛错会落入 catch 触发主线程全量重
 
 <div class="src">src/sheet-normalize.ts</div>
 
-```ts {5-6|11-12}
+```ts {6-7|12-13}
 export const INDEX_PROP = "__index__"; // legacy key 别名同保留
 
 export function applyIndexColumn(sheet) {
   if (!sheet.indexColumn) return sheet;
+  const opt = sheet.indexColumn === true ? {} : sheet.indexColumn;
   // 用户自带的 __index__ 一律报错：撞名 = 数据被静默顶替
   assertNoReservedIndexProp(flattenColumnTree(sheet.columns).leaves);
   const column = { prop: INDEX_PROP, label: opt.label ?? "序号" };
@@ -1112,7 +1108,7 @@ function addMergeRanges(ws, ranges) {
 }
 ```
 
-4 万条合并：**10s+ → 线性**；配套 `refCol` 只解析前导字母服务热路径
+4 万条合并：**10s+ → 线性**
 
 <!--
 真实源码经 unknown 类型收窄访问私有字段，此处省略类型断言。
@@ -1131,7 +1127,7 @@ function addMergeRanges(ws, ranges) {
 w.postMessage({
   id,
   options: stripFunctionFormats(entry.options),
-  wasmUrl,
+  wasmUrl: String(getWasmLoader().getOptions().wasmUrl ?? defaultWasmUrl()),
   mode,
 });
 // 结构化克隆是主线程成本，不算 worker 处理时间；队列等待同样被排除
