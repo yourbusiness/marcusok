@@ -39,11 +39,11 @@ class: text-center
 
 <div>
 
-- **样式保真 vs 大文件吞吐** — 带样式的 Workbook 路径在上万行后成本陡增
+- **样式保真 vs 大文件吞吐** — Workbook 到 5 万行量级后超线性悬崖：100k 行 17.5s，Fast stream 仅 ~0.8s
 - **主线程不能卡死** — 浏览器 ≥ 20k 行或 ≥ 25 万格自动进 Worker
 - **一致性是契约** — 跨路径存储值、日期、进度 0→1、失败结果完全一致
 
-<p class="mt-4 text-slate-400">调用方只写一份声明式配置，规模由 <code>pickMode</code> 自动选路。</p>
+<p class="mt-4 text-slate-400">marcusok 的 Excel 导出引擎（同仓另有 Excel / Word / PDF / PPT 预览）；调用方只写一份声明式配置，规模由 <code>pickMode</code> 自动选路。</p>
 
 </div>
 
@@ -52,27 +52,24 @@ class: text-center
 <div class="src">用法示例</div>
 
 ```ts
+// prettier-ignore
 const result = await exportExcel({
   filename: "sales-2026",
-  sheets: [
-    {
-      name: "Sales",
-      indexColumn: true,
-      freezeRows: 1,
-      columns: [
-        { prop: "product", label: "产品", width: 20 },
-        {
-          prop: "revenue",
-          label: "营收",
-          format: { type: "number", thousands: true, decimals: 2 },
-          style: StylePresets.currency,
-        },
-      ],
-      data: rows,
-    },
-  ],
+  sheets: [{
+    name: "Sales",
+    indexColumn: true,
+    freezeRows: 1,
+    columns: [
+      { prop: "product", label: "产品" },
+      { prop: "revenue", label: "营收",
+        format: { type: "number", decimals: 2 },
+        style: StylePresets.currency },
+    ],
+    data: rows,
+  }],
 });
-// result: { success, blob, engine, mode, degradedFeatures? }
+// result: { success, blob, engine,
+//   mode, degradedFeatures? }
 ```
 
 </div>
@@ -84,6 +81,76 @@ marcusok 对外 5 个业务包之一（Excel 导出；另有 Excel 预览与 Wor
 这一页替代"直接进源码"：先说清它解决哪三件事、调用方怎么写。
 同一份配置按规模自动走 main / worker / stream；样式换吞吐时用
 degradedFeatures 显式告知调用方，而不是静默改变结果。
+-->
+
+---
+
+## 入口地图：从业务表到导出结果
+
+<div class="grid grid-cols-2 gap-4 text-sm compact-cards">
+
+<div class="flex flex-col gap-2">
+
+<div class="card">
+
+**exportExcel(options)** — 统一导出入口
+
+校验 → 序号列 → 自动选路（main / worker / stream）→ 下载；默认带进度遮罩
+
+</div>
+
+<div class="card">
+
+**exportTable(options)** — 表格适配器
+
+兼容 Element Plus（`prop`/`label`）、Ant Design（`dataIndex`/`title`）与旧名 `key`/`header`；支持多级表头
+
+</div>
+
+<div class="card">
+
+**exportEcharts(options)** — 图表适配器
+
+类目轴 / 饼图 / 散点转表格数据；`wide` / `long` 两种布局
+
+</div>
+
+</div>
+
+<div class="flex flex-col gap-2">
+
+<div class="card">
+
+**WorkbookBuilder / exportAsStream** — 低层构建器
+
+批量写多 sheet；不自动展开 `indexColumn`（需先调 `applyIndexColumn`）；前者完整样式、后者高吞吐
+
+</div>
+
+<div class="card">
+
+**StylePresets · FormatSpec** — 声明式样式与格式
+
+8 个内置预设；可跨 Worker 的格式描述（enum / date / datetime / number / padding）
+
+</div>
+
+<div class="card">
+
+**configureWasm** — 零配置默认，按需覆盖
+
+`wasmUrl` / `workerUrl` / `timeoutMs` / `workerTimeoutMs`
+
+</div>
+
+</div>
+
+</div>
+
+<!--
+听众最常问的两个入口是 exportTable（antd / Element Plus 表格）与 exportEcharts；
+两者在包装层 try/catch 把适配期错误也转成结构化 { success:false, error }，
+并显式透传 dataStyle / indexColumn / overlay。
 -->
 
 ---
@@ -160,13 +227,13 @@ degradedFeatures 显式告知调用方，而不是静默改变结果。
 
 **一致性契约**
 
-列树 · 格式化 · 判损防护
+列树 · 格式化 · 损坏防护
 
 </div>
 
 </div>
 
-<p class="text-center text-xs text-slate-400 mt-4">收尾：性能基准 · 设计取舍 · 在线演示 ｜ 细节深潜见 Backup</p>
+<p class="text-center text-xs text-slate-400 mt-4">主线：一份配置 → 自动选路 → 三引擎 → 同一份语义 ｜ 30~45 分钟 + Q&amp;A ｜ 收尾：性能基准 · 设计取舍 · 在线演示 ｜ 细节深潜见 Backup</p>
 
 <!--
 代码片段多摘自 packages/excel-exporter/src 真实源码；个别为等价整理，
@@ -328,10 +395,11 @@ return { mode: "main" };
 
 ## 路由决策流程图
 
-```mermaid {theme: 'base', themeVariables: { primaryColor: '#182338', primaryTextColor: '#e2e8f0', primaryBorderColor: '#6366f1', lineColor: '#64748b', fontSize: '14px' }, scale: 0.68}
+```mermaid {theme: 'base', themeVariables: { primaryColor: '#182338', primaryTextColor: '#e2e8f0', primaryBorderColor: '#6366f1', lineColor: '#64748b', fontSize: '14px' }, scale: 0.62}
 flowchart LR
   A["pickMode"] --> B{"mode × 环境"}
-  B -- "stream / main" --> C["按声明执行"]
+  B -- "main" --> C["主线程 Workbook"]
+  B -- "stream" --> D["浏览器 Worker / Node 主线程<br/>（均为 fast-xlsx）"]
   B -- "worker·Node / auto·Node" --> H{"达 stream 阈值?"}
   H -- "是" --> I["stream（主线程）"]
   H -- "否" --> E["main（保样式）"]
@@ -352,13 +420,13 @@ flowchart LR
 
 <div class="kicker"><mdi-speedometer /> 单元格预算的实测依据</div>
 
-| 规模                       | 路径        | 实测（Node 24.21） |
-| -------------------------- | ----------- | ------------------ |
-| 40k 行 × 50 列（200 万格） | Workbook    | ~6.3s、RSS +1.2 GB |
-| 同规模                     | Fast stream | ~1s、RSS +58 MB    |
-| 60k 行 × 20 列（120 万格） | stream      | ~978ms、+58 MB     |
-| 20k × 100（200 万格）      | Workbook    | ~3.2s / +258 MB    |
-| 20k × 50（100 万格）       | Workbook    | ~1.6s              |
+| 规模                       | 路径                         | 实测（Node 24.21） |
+| -------------------------- | ---------------------------- | ------------------ |
+| 40k 行 × 50 列（200 万格） | Workbook                     | ~6.3s、RSS +1.2 GB |
+| 同规模                     | Fast stream                  | ~1s、RSS +58 MB    |
+| 60k 行 × 20 列（120 万格） | stream                       | ~978ms、+58 MB     |
+| 20k × 100（200 万格）      | Workbook 成本（auto→stream） | ~3.2s / +258 MB    |
+| 20k × 50（100 万格）       | Workbook                     | ~1.6s              |
 
 150 万格挡住 200 万格宽表，给 100 万格留余量
 
@@ -448,7 +516,7 @@ const rows = config.data.map((item, rowIndex) =>
 
 ---
 
-## applyLayout：两种合并语义 + 索引缓存
+## applyLayout：样式合并语义 + 索引缓存
 
 <div class="grid grid-cols-2 gap-8">
 
@@ -505,7 +573,7 @@ layout: section
 <p v-motion
   :initial="{ y: 16, opacity: 0 }"
   :enter="{ y: 0, opacity: 1, transition: { duration: 560, delay: 140, ease: 'easeOut' } }"
->纯 JS OOXML + fflate · 无 WASM</p>
+>纯 JS OOXML + fflate · 无 WASM · 避开 toBuffer 5.5 万行悬崖</p>
 
 ---
 
@@ -524,6 +592,8 @@ xlsx (zipSync level 1 — 低压缩换吞吐)
 
 10 万行 × 6 列 ≈ **0.8s**；无格式需求时完全不输出 styles.xml
 
+<p class="text-sm text-slate-400 mt-2">同步整表在内存组装 XML，以理论最优内存换极低常数开销；不依赖 WASM，也是 WASM 不可用时的兜底路径</p>
+
 <!--
 同步、整表在内存组装 XML：牺牲理论最优内存换极低常数开销。
 仍是 WASM 不可用时的兜底路径（WebAssembly 不支持 → finishWithStream）。
@@ -540,9 +610,10 @@ xlsx (zipSync level 1 — 低压缩换吞吐)
 <div class="src">src/fast-xlsx.ts · 单元格编码</div>
 
 ```ts
-out.push(`<c r="${ref}"${s} t="n">…</c>`); // 数字
-out.push(`<c r="${ref}"${s} t="b">…</c>`); // 布尔 1/0
-out.push(`<c r="${ref}"${s} t="s">…</c>`); // 共享字符串
+// 数字 / 布尔 / 共享字符串，默认样式 0 省略 s 属性
+out.push(`<c r="${ref}"${s} t="n">…</c>`);
+out.push(`<c r="${ref}"${s} t="b">…</c>`);
+out.push(`<c r="${ref}"${s} t="s">…</c>`);
 // 空串直接跳过：缺失 <c> = 物理空单元格
 ```
 
@@ -556,13 +627,23 @@ out.push(`<c r="${ref}"${s} t="s">…</c>`); // 共享字符串
 
 ```ts
 xfFor(numFmt) {
+  const existing = xfByNumFmt.get(numFmt);
+  if (existing !== undefined) return existing;
   // 自定义 numFmt id 从 164 起，全局去重
   let id = numFmtIds.get(numFmt);
-  if (id === undefined)
-    numFmtIds.set(numFmt, id = 164 + numFmtIds.size);
-  // 每个 numFmt 一个 cellXf
+  if (id === undefined) {
+    id = 164 + numFmtIds.size;
+    numFmtIds.set(numFmt, id);
+  }
+  const xf = xfs.length;
+  xfs.push(id); // 每个不同 numFmt 一个 cellXf
+  xfByNumFmt.set(numFmt, xf);
+  return xf;
 }
-xml() { return numFmtIds.size ? /* numFmts+cellXfs */ : null; }
+xml() {
+  if (!numFmtIds.size) return null;
+  return /* 组装 numFmts + cellXfs */ "...";
+}
 ```
 
 </div>
@@ -638,7 +719,7 @@ sequenceDiagram
   Note over W: 失败 → { id, ok: false, error }
 ```
 
-单文件自包含 ESM——浏览器模块 Worker 解析不了裸说明符
+单文件自包含 ESM——浏览器模块 Worker 解析不了裸说明符；`init` 仅在真正初始化 WASM 时上报（已缓存 / stream 模式不报）
 
 <!--
 worker 端 initWasm 按 URL 字符串归一缓存（URL 对象经结构化克隆每次都是
@@ -683,7 +764,7 @@ layout: section
 <p v-motion
   :initial="{ y: 16, opacity: 0 }"
   :enter="{ y: 0, opacity: 1, transition: { duration: 560, delay: 140, ease: 'easeOut' } }"
->列树 · 格式化 · 判损防护</p>
+>列树 · 格式化 · 损坏防护</p>
 
 ---
 
@@ -736,20 +817,23 @@ assertAcyclic 用 visiting/visited 双集合同时拦环与同一列对象复用
 
 <div class="src">src/format-utils.ts</div>
 
-```ts {2-5|8|9-12}
+```ts {2-5|8|11-13}
 export function resolveCellFormat(col, item) {
   const raw = item == null ? undefined : item[columnProp(col) ?? ""];
   if (!col.format) return raw ?? "";
   if (typeof col.format === "function") return col.format(raw, item);
   return applyFormat(raw, col.format);
 }
-// applyFormat enum 分支（各分支同一判空口径）：
+// ——— applyFormat · enum 分支 ———
 if (value == null || isBlankString(value)) return ""; // 缺失值不落 fallback
 // Object.hasOwn 而非 spec.map[key]：
 // "constructor"/"toString" 沿原型链会绕过 fallback
+const key = toStr(value);
 const mapped = Object.hasOwn(spec.map, key) ? spec.map[key] : undefined;
 return mapped ?? spec.fallback ?? key;
 ```
+
+<p class="text-xs text-slate-400 mt-2">缺失值（null / undefined / 空串 / 纯空白）永不落 fallback；原型链属性（constructor / toString）不绕过 fallback</p>
 
 <!--
 缺失值 = null/undefined/空串/纯空白串，在 enum/date/number/padding 所有
@@ -759,7 +843,7 @@ fallback 只服务"存在但未映射"的值。
 
 ---
 
-## 判损防护
+## 损坏文件防护（判损）
 
 <div class="grid grid-cols-2 gap-4 mt-4 text-sm">
 
@@ -818,7 +902,7 @@ validateMerges 旧实现 O(n²) 在 4 万条合并约 1s，属用户输入可触
 | 100,000 行 × 6 列         | Workbook 遗留路径  | 17.5s（悬崖） |
 | 100k × 6 克隆 postMessage | Worker 序列化      | ~94ms         |
 
-<p class="text-xs text-slate-400 mt-2">Node 24.21 进程内基线即产品 SLA（200 / 500 / 1000ms）：CI 设 <code>RUN_PERF=0</code> 跳过，发版流水线 <code>PERF_SLACK=4</code> 作为数量级回归门</p>
+<p class="text-xs text-slate-400 mt-2">表内为真实 Chrome（6 列混合类型）实测；Node Vitest（4 列精简集）以 200 / 500 / 1000ms 为产品 SLA：CI 设 <code>RUN_PERF=0</code> 跳过，发版流水线 <code>PERF_SLACK=4</code> 作为数量级回归门</p>
 
 <!--
 toBuffer 约 5.5 万行后超线性 → 路由阈值设在 5 万行。
@@ -829,12 +913,12 @@ toBuffer 约 5.5 万行后超线性 → 路由阈值设在 5 万行。
 
 ## 核心设计取舍
 
-| 取舍               | 选择                          | 代价                         |
-| ------------------ | ----------------------------- | ---------------------------- |
-| 样式 vs 吞吐       | 阈值内 WASM，超阈值纯 JS      | `degradedFeatures` 显式暴露  |
-| 主线程 vs Worker   | ≥ 20k 行或 ≥ 25 万格进 Worker | 克隆成本；共享 Worker 串行化 |
-| 严格 vs 宽容       | 配置类拒绝、数据类清洗        | 消灭"success 但损坏"         |
-| 函数 vs FormatSpec | FormatSpec 可跨 Worker        | 函数格式仅主线程             |
+| 取舍               | 选择                          | 代价 / 约束                              |
+| ------------------ | ----------------------------- | ---------------------------------------- |
+| 样式 vs 吞吐       | 阈值内 WASM，超阈值纯 JS      | 超阈值丢样式，靠 `degradedFeatures` 告知 |
+| 主线程 vs Worker   | ≥ 20k 行或 ≥ 25 万格进 Worker | 克隆成本；共享 Worker 串行化             |
+| 严格 vs 宽容       | 配置类拒绝、数据类清洗        | 校验分散多模块，需测试守护口径一致       |
+| 函数 vs FormatSpec | FormatSpec 可跨 Worker        | 函数格式仅主线程，Worker 路由剥离并告警  |
 
 <!--
 ESM-only：与 Vite/现代工具链一致，旧 CJS 消费方不可用；
@@ -885,6 +969,18 @@ transition: none
 </div>
 
 ---
+layout: end
+---
+
+# 谢谢
+
+<p v-motion
+  :initial="{ opacity: 0 }"
+  :enter="{ opacity: 1, transition: { duration: 600, delay: 200 } }"
+  class="text-slate-400 text-xl"
+>Q&A</p>
+
+---
 layout: section
 ---
 
@@ -929,11 +1025,10 @@ layout: section
 
 <div class="src">src/index.ts</div>
 
-```ts {8-12}
+```ts {7-10}
 function guardCallback(cb) {
   if (!cb) return cb;
-  const warn = (e) =>
-    console.warn("[excel-exporter] user callback threw; ignoring", e);
+  const warn = (e) => console.warn("[excel-exporter] callback threw", e);
   return (...args) => {
     try {
       const result = cb(...args);
@@ -950,7 +1045,7 @@ function guardCallback(cb) {
 }
 ```
 
-组件卸载后的回调抛错 → 仅告警，**不触发整表重建**
+<p class="text-sm text-slate-300 mt-2 mb-0">组件卸载后的回调抛错 → 仅告警，<strong>不触发整表重建</strong></p>
 
 <!--
 类型守卫（object/function）不能省：普通回调返回 undefined，
@@ -1028,9 +1123,14 @@ function addMergeRanges(ws, ranges) {
 <div class="src">src/worker-exporter.ts</div>
 
 ```ts {4-5}
-w.postMessage({ id, options, wasmUrl, mode });
-// 结构化克隆是主线程成本，不算 worker 处理时间；
-// 队列等待时间同样被排除
+// 先剥离不可克隆字段（函数 / AbortSignal / overlay），再交给结构化克隆
+w.postMessage({
+  id,
+  options: stripFunctionFormats(entry.options),
+  wasmUrl,
+  mode,
+});
+// 结构化克隆是主线程成本，不算 worker 处理时间；队列等待同样被排除
 entry.timer = setTimeout(() => {
   if (active !== entry) return; // 只结算当前请求，排队者不被连坐
   timedOutWorker.terminate();
@@ -1086,9 +1186,9 @@ return {
     columns: s.columns.map(stripColumn), // 列上的函数 format 一并移除
   })),
 };
-// 不剥离 → 每次 postMessage 抛 DataCloneError
-// → 静默降级回主线程重建，恰好抵消 Worker 的意义
 ```
+
+<p class="text-sm text-slate-300 mt-2">不剥离 → 每次 <code>postMessage</code> 抛 <code>DataCloneError</code> → 静默降级回主线程重建，恰好抵消 Worker 的意义</p>
 
 <!--
 真实源码解构时对局部变量做了重命名（_onProgress 等）以通过 lint，
@@ -1145,15 +1245,3 @@ return {
 代价是同页同时使用 excel-exporter 与 excel-preview 时主线程各持一份引擎，
 多数页面只用其一、带内容哈希的 WASM 资产通常被 HTTP 缓存去重。
 -->
-
----
-layout: end
----
-
-# 谢谢
-
-<p v-motion
-  :initial="{ opacity: 0 }"
-  :enter="{ opacity: 1, transition: { duration: 600, delay: 200 } }"
-  class="text-slate-400 text-xl"
->Q&A</p>
