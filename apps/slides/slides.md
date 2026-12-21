@@ -5,7 +5,7 @@ title: excel-exporter 核心逻辑剖析
 info: |
   @marcusok/excel-exporter —— 数据规模 × 保真度 × 运行环境的导出引擎工程闭环。
 routerMode: hash
-transition: aurora-fade
+transition: fade-out
 drawings:
   persist: false
 layout: cover
@@ -861,6 +861,8 @@ ESM-only：与 Vite/现代工具链一致，旧 CJS 消费方不可用；
 
 </div>
 
+---
+transition: none
 ---
 
 ## 在线演示

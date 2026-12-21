@@ -1,4 +1,6 @@
-/* deep-aurora dark design system (global styles, auto-loaded by Slidev) */
+/* deep-aurora dark design system (global styles, auto-loaded by Slidev)
+   分层原则（参考稿同款）：极光底画在全局恒定层（body），slide 层全透明——
+   转场时背景永不变化，交叉淡化只发生在内容上，这是"不生硬"的关键。 */
 
 :root {
   --acc-1: #818cf8; /* indigo-400 */
@@ -6,11 +8,12 @@
   --acc-3: #22d3ee; /* cyan-400   */
   --ink: #e2e8f0;
   --line: rgba(148, 163, 184, 0.16);
+  --slidev-transition-duration: 0.5s;
 }
 
-/* ---------- 全局底色：深海极光 ---------- */
+/* ---------- 全局恒定极光层（所有 slide 共享，转场零闪烁） ---------- */
 
-.slidev-layout {
+html.dark body {
   background:
     radial-gradient(
       50% 42% at 14% 10%,
@@ -27,7 +30,11 @@
       rgba(8, 145, 178, 0.16),
       transparent 60%
     ),
-    linear-gradient(160deg, #050b16, #0a1226 55%, #0c0e1e);
+    linear-gradient(160deg, #050b16, #0a1226 55%, #0c0e1e) fixed;
+}
+
+.slidev-layout {
+  background: transparent;
   color: var(--ink);
 }
 
@@ -38,27 +45,40 @@
   font-weight: 700;
 }
 
-/* ---------- 封面 / 结尾页：更强极光 + 纯白大标题 ---------- */
+/* ---------- 封面 / 结尾页：页内光晕增强（半透明装饰，随内容淡入淡出） ---------- */
 
 .slidev-layout.cover,
 .slidev-layout.end {
+  position: relative;
+}
+
+.slidev-layout.cover::before,
+.slidev-layout.end::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
   background:
     radial-gradient(
       58% 50% at 16% 18%,
-      rgba(37, 99, 235, 0.42),
+      rgba(37, 99, 235, 0.34),
       transparent 64%
     ),
     radial-gradient(
       50% 46% at 86% 82%,
-      rgba(139, 92, 246, 0.36),
+      rgba(139, 92, 246, 0.3),
       transparent 64%
     ),
     radial-gradient(
       40% 36% at 60% 30%,
-      rgba(34, 211, 238, 0.16),
+      rgba(34, 211, 238, 0.14),
       transparent 60%
-    ),
-    linear-gradient(155deg, #040912, #081020 55%, #0b0d1c);
+    );
+}
+
+.slidev-layout.cover > *,
+.slidev-layout.end > * {
+  position: relative;
 }
 
 .slidev-layout.cover h1,
@@ -67,7 +87,6 @@
   font-weight: 800;
   line-height: 1.15;
   letter-spacing: -0.02em;
-  /* 深底上的微光晕，让白字不发飘 */
   text-shadow: 0 0 42px rgba(129, 140, 248, 0.35);
 }
 
@@ -76,21 +95,10 @@
   font-weight: 600;
 }
 
-/* ---------- 章节分隔页：白→青渐变标题 + 左侧极光竖条 ---------- */
+/* ---------- 章节分隔页：白→青渐变标题 + 发光竖条 + 页内青紫光晕 ---------- */
 
 .slidev-layout.section {
-  background:
-    radial-gradient(
-      42% 58% at 92% 10%,
-      rgba(34, 211, 238, 0.14),
-      transparent 60%
-    ),
-    radial-gradient(
-      40% 50% at 8% 88%,
-      rgba(124, 58, 237, 0.22),
-      transparent 62%
-    ),
-    linear-gradient(160deg, #050b16, #0a1226 55%, #0c0e1e);
+  position: relative;
 }
 
 .slidev-layout.section::before {
@@ -103,6 +111,24 @@
   border-radius: 0 6px 6px 0;
   background: linear-gradient(180deg, var(--acc-1), var(--acc-2), var(--acc-3));
   box-shadow: 0 0 24px rgba(129, 140, 248, 0.5);
+}
+
+.slidev-layout.section::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(
+      42% 58% at 92% 10%,
+      rgba(34, 211, 238, 0.12),
+      transparent 60%
+    ),
+    radial-gradient(40% 50% at 8% 88%, rgba(124, 58, 237, 0.2), transparent 62%);
+}
+
+.slidev-layout.section > * {
+  position: relative;
 }
 
 .slidev-layout.section h1 {
@@ -120,7 +146,7 @@
   font-weight: 500;
 }
 
-/* ---------- 代码面板：暗色玻璃 + 微光描边 ---------- */
+/* ---------- 代码面板：暗色玻璃 + 毛玻璃 ---------- */
 
 .slidev-layout pre.slidev-code,
 .slidev-layout pre {
@@ -141,7 +167,7 @@
   line-height: 1.55;
 }
 
-/* ---------- 表格：暗色描边 + 发光表头 ---------- */
+/* ---------- 表格 ---------- */
 
 .slidev-layout table {
   font-size: 0.86em;
@@ -179,7 +205,7 @@
   padding: 8px 0;
 }
 
-/* ---------- 卡片：暗色玻璃 ---------- */
+/* ---------- 卡片 ---------- */
 
 .card {
   background: rgba(255, 255, 255, 0.04);
@@ -248,32 +274,7 @@
   padding: 0 8px;
 }
 
-/* ---------- 转场：fade + blur 溶解（对齐参考稿动效配方） ---------- */
-
-:root {
-  --slidev-transition-duration: 0.5s;
-}
-
-/* 非对称时序：进 0.6× ease-out，出 0.8× ease-in；blur 恒 0.2s */
-.aurora-fade-enter-active {
-  transition:
-    opacity calc(var(--slidev-transition-duration) * 0.6) ease-out,
-    filter 0.2s ease;
-}
-
-.aurora-fade-leave-active {
-  transition:
-    opacity calc(var(--slidev-transition-duration) * 0.8) ease-in,
-    filter 0.2s ease;
-}
-
-.aurora-fade-enter-from,
-.aurora-fade-leave-to {
-  opacity: 0;
-  filter: blur(5px);
-}
-
-/* ---------- v-click：由虚变实（blur 对焦），非位移 ---------- */
+/* ---------- v-click：由虚变实（blur 对焦，参考稿同款） ---------- */
 
 .slidev-vclick-target {
   transition:
@@ -291,8 +292,7 @@
   opacity: 0.42;
 }
 
-/* 可见压暗变体：揭示前半透明模糊可见（参考稿 token 压暗同款），
-   用法 <div v-click class="dim-reveal"> */
+/* 可见压暗变体：揭示前半透明模糊可见 */
 .dim-reveal.slidev-vclick-hidden {
   opacity: 0.3;
   filter: blur(1.5px);
@@ -320,7 +320,6 @@
   border-color: rgba(255, 255, 255, 0.12);
 }
 
-/* 链接亮化 */
 .slidev-layout a {
   color: var(--acc-3);
 }
