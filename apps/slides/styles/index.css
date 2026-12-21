@@ -14,23 +14,7 @@
 /* ---------- 全局恒定极光层（所有 slide 共享，转场零闪烁） ---------- */
 
 html.dark body {
-  background:
-    radial-gradient(
-      50% 42% at 14% 10%,
-      rgba(30, 64, 175, 0.38),
-      transparent 62%
-    ),
-    radial-gradient(
-      46% 42% at 88% 84%,
-      rgba(124, 58, 237, 0.3),
-      transparent 64%
-    ),
-    radial-gradient(
-      38% 34% at 68% 22%,
-      rgba(8, 145, 178, 0.16),
-      transparent 60%
-    ),
-    linear-gradient(160deg, #050b16, #0a1226 55%, #0c0e1e) fixed;
+  background: #05070f;
 }
 
 .slidev-layout {
@@ -50,30 +34,6 @@ html.dark body {
 .slidev-layout.cover,
 .slidev-layout.end {
   position: relative;
-}
-
-.slidev-layout.cover::before,
-.slidev-layout.end::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background:
-    radial-gradient(
-      58% 50% at 16% 18%,
-      rgba(37, 99, 235, 0.34),
-      transparent 64%
-    ),
-    radial-gradient(
-      50% 46% at 86% 82%,
-      rgba(139, 92, 246, 0.3),
-      transparent 64%
-    ),
-    radial-gradient(
-      40% 36% at 60% 30%,
-      rgba(34, 211, 238, 0.14),
-      transparent 60%
-    );
 }
 
 .slidev-layout.cover > *,
@@ -111,20 +71,6 @@ html.dark body {
   border-radius: 0 6px 6px 0;
   background: linear-gradient(180deg, var(--acc-1), var(--acc-2), var(--acc-3));
   box-shadow: 0 0 24px rgba(129, 140, 248, 0.5);
-}
-
-.slidev-layout.section::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background:
-    radial-gradient(
-      42% 58% at 92% 10%,
-      rgba(34, 211, 238, 0.12),
-      transparent 60%
-    ),
-    radial-gradient(40% 50% at 8% 88%, rgba(124, 58, 237, 0.2), transparent 62%);
 }
 
 .slidev-layout.section > * {
