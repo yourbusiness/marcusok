@@ -1,14 +1,32 @@
 # @marcusok/slides
 
-Slidev deck for the excel-exporter tech share. Published to GitHub Pages under
+Slidev decks for marcusok tech shares. Published to GitHub Pages under
 `/marcusok/slides/` (same Pages site as the docs app, deployed by
 `.github/workflows/deploy.yml`).
+
+## Layout
+
+```text
+apps/slides/
+├── decks/
+│   ├── excel-exporter.md     # one deck per package / talk
+│   ├── <next-deck>.md        # drop a new .md here to add a talk
+│   ├── styles/index.css      # shared design system (auto-loaded by Slidev)
+│   └── global-bottom.vue     # shared aurora background layer
+└── scripts/build-decks.mjs   # builds every decks/*.md + landing page
+```
+
+Slidev resolves `styles/`, `global-bottom.vue` etc. relative to the entry
+file's directory, so all decks live directly in `decks/` and share one design
+system. Add a new talk by creating `decks/<name>.md` with its own headmatter
+(`title`, `routerMode: hash`, ...); the build script picks it up automatically.
 
 ## Commands
 
 ```bash
-pnpm dev:slides          # Slidev dev server (via scripts/dev.mjs launcher)
-pnpm --filter @marcusok/slides build:deck   # build to apps/slides/dist
+pnpm dev:slides                              # Slidev dev server for decks/excel-exporter.md
+pnpm --filter @marcusok/slides dev -- decks/<name>.md
+pnpm --filter @marcusok/slides build:deck    # build all decks to apps/slides/dist
 ```
 
 The deck lives outside the turbo graph on purpose: the build script is named
@@ -17,22 +35,31 @@ The deck lives outside the turbo graph on purpose: the build script is named
 
 ## Publishing
 
-- `build:deck` bakes `--base /marcusok/slides/` and `--without-notes` (speaker
-  notes are stripped from the public SPA).
-- Headmatter sets `routerMode: hash`: GitHub Pages honors only the site-root
-  `404.html`, so hash routing is what makes deep-slide links like
-  `/marcusok/slides/#/12` work without a SPA fallback.
-- deploy.yml builds the deck and copies `apps/slides/dist/` into the VitePress
-  output as `dist/slides/` before uploading the Pages artifact. Trigger paths
-  include `apps/slides/**`.
+`build:deck` runs `scripts/build-decks.mjs`:
+
+- builds each `decks/<slug>.md` into `dist/<slug>/` with
+  `--base /marcusok/slides/<slug>/` and `--without-notes` (speaker notes are
+  stripped from the public SPA);
+- writes a landing page at `dist/index.html` linking every deck
+  (`/marcusok/slides/` → `/marcusok/slides/<slug>/`).
+
+Each deck's headmatter sets `routerMode: hash`: GitHub Pages honors only the
+site-root `404.html`, so hash routing is what makes deep-slide links like
+`/marcusok/slides/excel-exporter/#/12` work without a SPA fallback.
+
+deploy.yml builds the decks and copies `apps/slides/dist/` into the VitePress
+output as `dist/slides/` before uploading the Pages artifact. Trigger paths
+include `apps/slides/**`.
 
 ## Deck editing notes
 
 - Slides are separated by `---`; a `key: value` block right after a separator
   is per-slide frontmatter (`layout: cover / section / end` are built-ins).
+- Per-slide frontmatter must sit directly between the `---` delimiters with no
+  blank line — otherwise it parses as body text and produces ghost empty slides.
 - Dev server keys: `←` / `→` navigate, `o` opens the slide overview.
-- Keep `routerMode: hash` in the headmatter — it is what makes deep-slide
-  links work on GitHub Pages (see Publishing).
+- Keep `routerMode: hash` in each deck's headmatter — it is what makes
+  deep-slide links work on GitHub Pages.
 
 ## Editing with AI
 
@@ -53,8 +80,8 @@ here to keep installs light and offline-safe):
 ```bash
 # add the dep first; its postinstall downloads Chromium (~120 MB)
 pnpm --filter @marcusok/slides add -D playwright-chromium
-pnpm --filter @marcusok/slides exec slidev export --format pdf
-pnpm --filter @marcusok/slides exec slidev export --format pptx-editable
+pnpm --filter @marcusok/slides exec slidev export decks/excel-exporter.md --format pdf
+pnpm --filter @marcusok/slides exec slidev export decks/excel-exporter.md --format pptx-editable
 ```
 
 If the Chromium download is blocked on your network, point Playwright at a

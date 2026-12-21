@@ -13,6 +13,7 @@ export default tseslint.config(
       // package scopes / run as tests, not by the root type-aware config).
       "apps/docs/eslint.config.mjs",
       "apps/docs/scripts/**",
+      "apps/slides/scripts/**",
       "eslint.config.mjs",
       "packages/excel-exporter/scripts/**",
       "packages/excel-exporter/tsup.config.ts",

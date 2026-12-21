@@ -382,3 +382,24 @@ html.dark body {
 .slidev-layout a {
   color: var(--acc-3);
 }
+
+/* ---------- 展示细节修正 ---------- */
+
+/* kicker 作为 flex 子项在纵向布局里会被拉伸成整行，固定回紧凑胶囊 */
+.kicker {
+  align-self: flex-start;
+}
+
+/* 代码行高亮分步：未高亮行默认 0.3 在投影上几乎不可读，提高到 0.55 */
+.slidev-code .slidev-code-dishonored {
+  opacity: 0.72 !important;
+}
+
+/* Backup 信息卡：紧凑排版，避免 2×3 卡片溢出 */
+.compact-cards .card {
+  padding: 10px 14px;
+}
+.compact-cards .card p {
+  margin: 0;
+  line-height: 1.65;
+}

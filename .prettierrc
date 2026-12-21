@@ -1,7 +1,7 @@
 {
   "overrides": [
     {
-      "files": ["**/slides.md"],
+      "files": ["apps/slides/decks/*.md"],
       "options": {
         "parser": "slidev",
         "plugins": ["prettier-plugin-slidev"]

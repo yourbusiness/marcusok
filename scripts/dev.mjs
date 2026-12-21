@@ -64,11 +64,12 @@ const TASKS = {
   },
   // Slidev 分享稿 dev 服务。已并入默认集合（仍可单独 pnpm dev:slides 起单项），
   // 端口固定 5175：顺延在 docs(5174)/preview-docs(4174) 之后，避开 Slidev 默认的 3030。
+  // 默认打开第一份分享稿（decks/ 下新增其他包分享稿时改这里的入口路径）。
   slides: {
     cwd: "apps/slides",
     binPkg: "@slidev/cli",
     binName: "slidev",
-    args: ["--port", "5175"],
+    args: ["decks/excel-exporter.md", "--port", "5175"],
     color: "\x1b[34m", // blue
     url: "http://localhost:5175",
   },

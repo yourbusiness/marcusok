@@ -33,9 +33,64 @@ class: text-center
 
 ---
 
+## 为什么需要它：一屏看懂
+
+<div class="grid grid-cols-2 gap-8 items-center text-sm">
+
+<div>
+
+- **样式保真 vs 大文件吞吐** — 带样式的 Workbook 路径在上万行后成本陡增
+- **主线程不能卡死** — 浏览器 ≥ 20k 行或 ≥ 25 万格自动进 Worker
+- **一致性是契约** — 跨路径存储值、日期、进度 0→1、失败结果完全一致
+
+<p class="mt-4 text-slate-400">调用方只写一份声明式配置，规模由 <code>pickMode</code> 自动选路。</p>
+
+</div>
+
+<div>
+
+<div class="src">用法示例</div>
+
+```ts
+const result = await exportExcel({
+  filename: "sales-2026",
+  sheets: [
+    {
+      name: "Sales",
+      indexColumn: true,
+      freezeRows: 1,
+      columns: [
+        { prop: "product", label: "产品", width: 20 },
+        {
+          prop: "revenue",
+          label: "营收",
+          format: { type: "number", thousands: true, decimals: 2 },
+          style: StylePresets.currency,
+        },
+      ],
+      data: rows,
+    },
+  ],
+});
+// result: { success, blob, engine, mode, degradedFeatures? }
+```
+
+</div>
+
+</div>
+
+<!--
+marcusok 对外 5 个业务包之一（Excel 导出；另有 Excel 预览与 Word/PDF/PPT 预览）。
+这一页替代"直接进源码"：先说清它解决哪三件事、调用方怎么写。
+同一份配置按规模自动走 main / worker / stream；样式换吞吐时用
+degradedFeatures 显式告知调用方，而不是静默改变结果。
+-->
+
+---
+
 ## 今天讲什么
 
-<div class="grid grid-cols-3 gap-4 mt-6">
+<div class="grid grid-cols-3 gap-4 mt-4">
 
 <div class="card" v-motion
   :initial="{ y: 16, opacity: 0 }"
@@ -45,7 +100,7 @@ class: text-center
 
 **入口与契约**
 
-回调隔离 · 进度 0→1
+回调隔离 · 进度 0→1 · ExportResult
 
 </div>
 
@@ -57,7 +112,7 @@ class: text-center
 
 **路由 pickMode**
 
-双阈值决策
+行数 × 单元格双门槛
 
 </div>
 
@@ -93,7 +148,7 @@ class: text-center
 
 **Worker 引擎**
 
-后台线程抗冻结
+后台线程 · 降级链
 
 </div>
 
@@ -103,16 +158,19 @@ class: text-center
 
 <div class="text-cyan-400 text-2xl"><mdi-shield-check-outline /></div>
 
-**失败与建模**
+**一致性契约**
 
-降级链 · 列树 · 格式化
+列树 · 格式化 · 判损防护
+
+</div>
 
 </div>
 
-</div>
+<p class="text-center text-xs text-slate-400 mt-4">收尾：性能基准 · 设计取舍 · 在线演示 ｜ 细节深潜见 Backup</p>
 
 <!--
-所有代码片段均摘自 packages/excel-exporter/src 真实源码（有删节）。
+代码片段多摘自 packages/excel-exporter/src 真实源码；个别为等价整理，
+页内已标注（如 pickMode 的最短路合并）。深潜页放在结尾 Backup 区，按需展开。
 -->
 
 ---
@@ -131,7 +189,7 @@ class: text-center
 <div class="parrow"><mdi-arrow-right /></div>
 <div class="pnode">validateInput<small>校验 · 序号列</small></div>
 <div class="parrow"><mdi-arrow-right /></div>
-<div class="pnode">pickMode<small>双阈值路由</small></div>
+<div class="pnode">pickMode<small>双门槛路由</small></div>
 
 </div>
 
@@ -145,7 +203,7 @@ class: text-center
 
 </div>
 
-<div class="text-center text-xs text-slate-400 -mt-1">WASM 不可用 → 直接走 stream 兜底</div>
+<div class="text-center text-xs text-slate-400 -mt-1">需要 WASM 的路径遇 WASM 不可用 → 直接走 stream 兜底</div>
 
 <div class="prow" v-motion
   :initial="{ opacity: 0, x: 24 }"
@@ -184,34 +242,40 @@ class: text-center
 
 ---
 
-## 回调隔离 guardCallback
+## 出口契约：ExportResult 与默认遮罩
 
-<div class="src">src/index.ts</div>
+<div class="grid grid-cols-2 gap-8 items-start text-sm">
 
-```ts {9-11}
-function guardCallback(cb) {
-  if (!cb) return cb;
-  const warn = (e) => console.warn("[excel-exporter] callback threw", e);
-  return (...args) => {
-    try {
-      const result = cb(...args);
-      // async 回调的第二形态：rejected promise 逃不过同步 catch
-      // 按 thenable 判断：iframe 等跨 realm 的 Promise 通不过 instanceof
-      if (result !== null && typeof result.then === "function") {
-        void result.then(undefined, warn);
-      }
-    } catch (e) {
-      warn(e);
-    }
-  };
-}
-```
+<div>
 
-组件卸载后的回调抛错 → 仅告警，**不触发整表重建**
+| 字段                       | 含义                                                                                 |
+| -------------------------- | ------------------------------------------------------------------------------------ |
+| `success`                  | 任何失败都 resolve 为 `false`，永不裸 reject                                         |
+| `blob` / `engine` / `mode` | 产物与路径；`engine` 才是实际产出字节的实现                                          |
+| `degradedFeatures`         | stream 丢弃的特性：width / headerStyle / style / dataStyle / freezeRows / autoFilter |
+| `error`                    | 失败原因；**降级成功时也携带降级原因**（先判 `success`）                             |
+| `duration` / `rowCount`    | 耗时（Worker 含克隆往返）与数据行数                                                  |
+
+</div>
+
+<div>
+
+**默认进度遮罩**（2.8.0 起）
+
+- 浏览器默认开启；`overlay: false` 零开销直通
+- `delayMs 200` / `minVisibleMs 300` / `fadeOutMs 150`：快任务不闪烁
+- 由 `onProgress` 链式驱动；Workbook 无中间进度，保持不确定态 spin
+- Node / SSR 返回空操作句柄，无任何副作用
+- 遮罩内部异常全部吞掉，不允许增强 UI 弄挂导出
+
+</div>
+
+</div>
 
 <!--
-按 thenable 判断而非 instanceof Promise：iframe / node:vm 等跨 realm
-的 Promise 通不过 instanceof。隔离必须先于首个 onProgress(0) 接线。
+ExportResult 的 error 是双语义：先看 success 再读 error——
+success:true 且带 error 表示"降级成功"（Fallback: styles stripped...）。
+同步下载失败不会触发降级：Blob 已在结果里，只告警。
 -->
 
 ---
@@ -236,35 +300,43 @@ const needsWorker =
 ```
 
 ```ts
-// auto + Node/SSR：无 Worker 全局 → stream 或 main（保样式，不降级无样式流）
-if (!browser) return stream ? { mode: "stream" } : { mode: "main" };
-if (!needsWorker) return { mode: "main" };
-return { mode: "worker", workerMode: stream ? "stream" : "workbook" };
+const explicit = mode ?? "auto";
+if (explicit === "stream") return { mode: "stream", workerMode: "stream" };
+if (explicit === "main") return { mode: "main" };
+// 无 Worker 环境（显式 worker / auto 共用）：按阈值回退主线程路径
+if (!browser) {
+  return stream ? { mode: "stream", workerMode: "stream" } : { mode: "main" };
+}
+if (explicit === "worker" || needsWorker) {
+  return { mode: "worker", workerMode: stream ? "stream" : "workbook" };
+}
+return { mode: "main" };
 ```
 ````
 
+<p class="text-xs text-slate-400 -mt-2">等价最短路合并展示（原实现分显式 / auto 两段）；完整实现见 src/routing.ts</p>
+
 <!--
-显式 mode 语义：stream（浏览器进 worker）/ main（强制主线程）/
-worker（Node 下回退 main 保样式，而不是降级无样式 stream）。
-非法 mode 字符串在 validateInput 结构化报错。
+关键点：workerMode 字段必须保留——index.ts 以 picked.workerMode !== "stream"
+判断是否需要 WASM；丢了它，Node 的 stream 路线会被误判成需要 WASM。
+无 Worker 环境下，显式 worker 与 auto 都按 stream 阈值回退主线程路径
+（达阈值走 stream，否则 main 保样式），不是无条件降级无样式 stream。
+非法 mode 字符串在 validateInput 阶段结构化报错。
 -->
 
 ---
 
 ## 路由决策流程图
 
-```mermaid {theme: 'base', themeVariables: { primaryColor: '#182338', primaryTextColor: '#e2e8f0', primaryBorderColor: '#6366f1', lineColor: '#64748b', fontSize: '13px' }, scale: 0.6}
+```mermaid {theme: 'base', themeVariables: { primaryColor: '#182338', primaryTextColor: '#e2e8f0', primaryBorderColor: '#6366f1', lineColor: '#64748b', fontSize: '14px' }, scale: 0.68}
 flowchart LR
-  A["pickMode"] --> B{"显式 mode?"}
+  A["pickMode"] --> B{"mode × 环境"}
   B -- "stream / main" --> C["按声明执行"]
-  B -- "worker" --> D{"browser?"}
-  D -- "Node/SSR" --> E["回退 main 保样式"]
-  D -- "浏览器" --> F["worker + stream? stream : workbook"]
-  B -- "auto" --> G{"browser?"}
-  G -- "Node/SSR" --> H{"达 stream 阈值?"}
-  H -- "是" --> I["stream"]
-  H -- "否" --> E
-  G -- "浏览器" --> J{"needsWorker?"}
+  B -- "worker·Node / auto·Node" --> H{"达 stream 阈值?"}
+  H -- "是" --> I["stream（主线程）"]
+  H -- "否" --> E["main（保样式）"]
+  B -- "worker·浏览器" --> F["worker（stream 或 workbook）"]
+  B -- "auto·浏览器" --> J{"needsWorker?"}
   J -- "否" --> K["main"]
   J -- "是" --> F
 ```
@@ -272,8 +344,8 @@ flowchart LR
 `mode` 是路由选择，`engine` 才是实际产出字节的实现
 
 <!--
-显式 worker + Node：保留样式走 main 对应路径（workbook），而不是直接降级
-无样式 stream——"worker 不可用"与"负载超限"是两件事。
+显式 worker + Node：按 stream 阈值回退主线程——达阈值走 stream，否则 main
+保样式。worker 不可用与负载超限是两件事。
 -->
 
 ---
@@ -283,16 +355,18 @@ flowchart LR
 | 规模                       | 路径        | 实测（Node 24.21） |
 | -------------------------- | ----------- | ------------------ |
 | 40k 行 × 50 列（200 万格） | Workbook    | ~6.3s、RSS +1.2 GB |
-| 同规模                     | Fast stream | ~1s、RSS +100 MB   |
+| 同规模                     | Fast stream | ~1s、RSS +58 MB    |
 | 60k 行 × 20 列（120 万格） | stream      | ~978ms、+58 MB     |
 | 20k × 100（200 万格）      | Workbook    | ~3.2s / +258 MB    |
+| 20k × 50（100 万格）       | Workbook    | ~1.6s              |
 
 150 万格挡住 200 万格宽表，给 100 万格留余量
 
 <!--
 Workbook 路径成本由单元格总量决定：行数相同、列数不同的两张表，
 会被行数单指标送进相差一个数量级的路径。20k×50（100 万格）约 1.6s，
-仍在带样式路径的余量内。
+仍在带样式路径的余量内。150 万格阈值把 200 万格宽表挡在 Workbook 之外。
+（40k×50 stream 内存按 README 实测表取 +58MB。）
 -->
 
 ---
@@ -347,7 +421,8 @@ validateSheetName(config.name);
 
 <div class="src">src/workbook-builder.ts</div>
 
-```ts {4|6-7|9-12}
+```ts {5|7-8|9-11}
+const start = indexColumnStart(config);
 const rows = config.data.map((item, rowIndex) =>
   columns.map((col) => {
     // 序号列：值由行号生成、不读 data，零数据复制
@@ -356,20 +431,18 @@ const rows = config.data.map((item, rowIndex) =>
     if (typeof v === "number") return Number.isFinite(v) ? v : toStr(v);
     if (typeof v === "boolean") return v;
     // 空串 = 缺失值 → null：物理缺失格（不建 <c>），与 stream 跳格对齐
-    if (typeof v === "string") {
-      const s = toStr(v);
-      return s === "" ? null : s;
-    }
-    const fallback = toStr(v);
-    return fallback === "" ? null : fallback;
+    const s = toStr(v); // 字符串同样清洗 XML 非法字符
+    return s === "" ? null : s;
   }),
 );
-sheetAddAoa(ws, [...headerGrid, ...rows], { origin: "A1" }); // 批量写入
 ```
+
+`sheetAddAoa(ws, [...headerGrid, ...rows], { origin: "A1" })` 批量写入，比逐格 API 快一个数量级
 
 <!--
 归一细节：非有限数字（NaN/Infinity 非法 xsd:double）转可见字符串；
 字符串同样过 toStr 清洗 XML 非法字符/孤立代理项——两条路径内容逐格一致。
+字符串分支与兜底分支（对象/Date 等）同为 toStr → 空串归 null，此处合并展示。
 空文本格 ISBLANK()=FALSE，跨 50k 阈值会让 COUNTA 类公式漂移。
 -->
 
@@ -416,36 +489,6 @@ private cachedStyleIndex(style: CellStyle) {
 稀疏行视觉补齐：含 fill/border 的列在缺失值处创建无 <v> 的 <c s>——
 视觉连续且 ISBLANK() 语义不变。BaseCellStyle 必须冻结（防调用方就地
 修改污染后续导出）。
--->
-
----
-
-## 合并区写入线性化
-
-<div class="src">src/workbook-builder.ts</div>
-
-```ts {3,8-10}
-function addMergeRanges(ws, ranges) {
-  // 引擎 addMergeCell 内部 includes 去重是 O(n²)
-  const target = ws.data?.worksheet?.mergeCells; // 能力探测私有结构
-  if (Array.isArray(target)) {
-    const seen = new Set(target);
-    for (const range of ranges) {
-      if (seen.has(range)) continue;
-      target.push(range);
-      seen.add(range);
-    }
-    return; // O(n)
-  }
-  for (const range of ranges) ws.addMergeCell(range); // 兜底
-}
-```
-
-4 万条合并：**10s+ → 线性**；配套 `refCol` 只解析前导字母服务热路径
-
-<!--
-引擎按 1.2.0 精确钉版，升级时若内部结构变化只是回退旧性能，不会失效。
-4 万条互不重叠合并是校验性能测试的固定场景（< 3000ms 门）。
 -->
 
 ---
@@ -533,7 +576,7 @@ styles.xml 只含 numFmts + cellXfs，字体/填充/边框全默认。
 
 ---
 
-## 跨阈值：格式语义不漂移
+## 跨阈值：存储值与格式语义不漂移
 
 <div class="src">src/workbook-builder.ts</div>
 
@@ -551,6 +594,7 @@ function withAutoNumFormat(c: ColumnConfig) {
 
 - 两条路径都存**全精度值**，显示格式走同一 numFmt 语义
 - 日期按 **UTC 分量**转 Excel 序列号，时区无关
+- 样式与布局仍会在 stream 路径丢弃 → `degradedFeatures` 显式上报
 
 </v-clicks>
 
@@ -558,6 +602,7 @@ function withAutoNumFormat(c: ColumnConfig) {
 number 规格存全精度：decimals/thousands 只是 numFmt 显示层。
 stream 端最小 styles.xml 输出同样格式码 → 跨 5 万行不出现
 "一侧舍入一侧全精度"或"一侧有千分位一侧没有"。
+不漂移的是存储值 + numFmt；border/fill/freezeRows 等仍随 stream 丢弃。
 -->
 
 ---
@@ -580,16 +625,16 @@ layout: section
 
 ## 消息协议
 
-```mermaid {theme: 'base', themeVariables: { primaryColor: '#182338', primaryTextColor: '#e2e8f0', primaryBorderColor: '#22d3ee', lineColor: '#64748b', fontSize: '13px', actorBkg: '#182338', actorBorder: '#6366f1', actorTextColor: '#e2e8f0' }, scale: 0.58}
+```mermaid {theme: 'base', themeVariables: { primaryColor: '#182338', primaryTextColor: '#e2e8f0', primaryBorderColor: '#22d3ee', lineColor: '#64748b', fontSize: '14px', actorBkg: '#182338', actorBorder: '#6366f1', actorTextColor: '#e2e8f0' }, scale: 0.62}
 sequenceDiagram
   participant M as 主线程 exportInWorker
   participant W as export.worker.js
   M->>W: { id, options, wasmUrl, mode }
-  W->>W: mode≠stream 且未就绪 → initWasm
+  W->>W: 需要 WASM 时 initWasm
   W-->>M: { id, phase: "init", duration }
   W-->>M: { id, progress }（每 1000 行）
   W-->>M: { id, phase: "build", duration }
-  W-->>M: { id, ok: true, bytes, engine }（transferable）
+  W-->>M: { id, ok: true, bytes, rowCount, engine }
   Note over W: 失败 → { id, ok: false, error }
 ```
 
@@ -599,107 +644,29 @@ sequenceDiagram
 worker 端 initWasm 按 URL 字符串归一缓存（URL 对象经结构化克隆每次都是
 新对象）；stream 模式不初始化 WASM 直接 exportAsStream；
 bytes.buffer 作为 transferable 转移所有权，避免主线程再拷贝。
--->
-
----
-
-## payload 剥离：不可克隆字段的防线
-
-<div class="src">src/worker-exporter.ts</div>
-
-```ts
-const { onProgress, onPhase, overlay, signal, ...rest } = options;
-// 函数与 AbortSignal 不可结构化克隆；overlay 已由主线程消费，
-// 且可能合法携带 DOM 值（container: HTMLElement）
-return {
-  ...rest,
-  sheets: options.sheets.map((s) => ({
-    ...s,
-    columns: s.columns.map(stripColumn), // 列上的函数 format 一并移除
-  })),
-};
-
-// 不剥离 → 每次 postMessage 抛 DataCloneError
-// → 静默降级回主线程重建，恰好抵消 Worker 的意义
-```
-
-<!--
-stripColumn 递归处理列上的函数 format 并告警，建议改用可克隆的 FormatSpec。
-主线程路径（Node / main / 降级重试）仍支持函数格式。
--->
-
----
-
-## 超时时钟：只在 postMessage 之后启动
-
-<div class="src">src/worker-exporter.ts</div>
-
-```ts {6-9}
-w.postMessage({ id, options, wasmUrl, mode });
-// 结构化克隆是主线程成本，不算 worker 处理时间；
-// 队列等待时间同样被排除
-entry.timer = setTimeout(() => {
-  if (active !== entry) return; // 只结算当前请求，排队者不被连坐
-  timedOutWorker.terminate();
-  rejectEntry(entry, noFallbackError("…timed out (worker terminated)"));
-  dispatchNext();
-}, entry.timeoutMs); // workerTimeoutMs 默认 120s
-```
-
-**noFallback**：主线程重跑同样会冻结——直接失败，由调用方重试或拆分输入
-
-<!--
-响应匹配 handleMessage 校验 active.worker === w && active.id === data.id，
-被终止旧 Worker 的迟到消息不会错误结算新请求。
-构造失败（跨域脚本 SecurityError）标记 workerBroken 防重复尝试。
--->
-
----
-
-## 取消与派发
-
-```mermaid {theme: 'base', themeVariables: { primaryColor: '#182338', primaryTextColor: '#e2e8f0', primaryBorderColor: '#6366f1', lineColor: '#64748b', fontSize: '13px' }, scale: 0.6}
-flowchart LR
-  A["enqueue"] --> B{"已 aborted?"}
-  B -- "是" --> C["立即 reject"]
-  B -- "否" --> D["监听 abort + 入队"]
-  D --> E["dispatchNext"]
-  E --> F{"active 空闲?"}
-  F -- "是" --> G["队首 → Worker → postMessage"]
-  G --> H{"abort / 超时"}
-  H -- "是" --> I["terminate → reject → 继续"]
-  H -- "否" --> J["等待结果"]
-```
-
-单请求在途（FIFO）——共享 Worker 的固有限制，但并发导出互不误伤
-
-<!--
-排队中 abort：从队列移除并立即 reject；当前 active abort：terminate
-当前 Worker、reject、dispatchNext 用新 Worker 继续排队请求。
+payload 剥离（函数/AbortSignal/overlay）与超时时钟细节放 Backup。
 -->
 
 ---
 
 ## 降级链
 
-```mermaid {theme: 'base', themeVariables: { primaryColor: '#182338', primaryTextColor: '#e2e8f0', primaryBorderColor: '#a78bfa', lineColor: '#64748b', fontSize: '13px' }, scale: 0.8}
-flowchart LR
-  A["浏览器 worker 失败"] --> B{"原因?"}
-  B -- "取消" --> C["AbortError · 不进降级链"]
-  B -- "超时 / terminate" --> D["noFallback · 直接失败"]
-  B -- "其他" --> E{"worker 内是?"}
-  E -- "workbook" --> F["主线程重跑（保样式）"]
-  E -- "stream" --> G["同一实现 · 终态"]
-  F --> H{"仍失败?"}
-  H -- "是" --> I["Fast stream 兜底 + 降级标记"]
-```
+| 失败场景                                      | 处理                       | 说明                                               |
+| --------------------------------------------- | -------------------------- | -------------------------------------------------- |
+| 用户取消（AbortError）                        | 直接返回 AbortError        | 不进降级链                                         |
+| Worker 超时 / `terminateWorker`（noFallback） | 直接失败                   | 主线程重跑同样会冻结，由调用方重试或拆分输入       |
+| Worker 其他失败 · 内部 workbook               | 主线程重跑 Workbook        | 再失败 → Fast stream 兜底 + 降级标记               |
+| Worker 其他失败 · 内部 stream                 | 主线程重跑同一 fast stream | 仍失败即终态，不做无意义的第三次构建               |
+| 主线程 main 失败                              | Fast stream 兜底           | 成功时 `error` 携带降级原因，`success` 仍为 `true` |
+| WebAssembly 不可用（需要 WASM 的路径）        | 直接 Fast stream           | 不经过 Worker，无 styled 路径可回退                |
 
-主线程 main 失败 → 同样走 Fast stream 兜底
+主线程 stream 失败为终态——同一输入确定性复现
 
 <!--
 兜底成功：success:true 且 error 携带降级原因
 （"Fallback: styles stripped (fast stream). Reason: …"），
 degradedFeatures 数组上报实际丢弃特性，供调用方监控降级率。
+正常 auto ≥ 50k 路由到 stream 不算失败兜底：success:true、不带 error。
 -->
 
 ---
@@ -716,7 +683,7 @@ layout: section
 <p v-motion
   :initial="{ y: 16, opacity: 0 }"
   :enter="{ y: 0, opacity: 1, transition: { duration: 560, delay: 140, ease: 'easeOut' } }"
->列树 · 序号列 · 格式化链</p>
+>列树 · 格式化 · 判损防护</p>
 
 ---
 
@@ -726,9 +693,7 @@ layout: section
 
 <div>
 
-```html
-列树: [ 订单(金额, 数量), 客户 ]
-```
+<p class="font-mono text-sm mb-3">列树：[ 订单(金额, 数量), 客户 ]</p>
 
 <table class="header-demo"><tbody>
   <tr><td colspan="2" class="g">订单</td><td rowspan="2" class="g">客户</td></tr>
@@ -767,54 +732,23 @@ assertAcyclic 用 visiting/visited 双集合同时拦环与同一列对象复用
 
 ---
 
-## 序号列：保留字段与展开时机
-
-<div class="src">src/sheet-normalize.ts</div>
-
-```ts {7-8}
-export const INDEX_PROP = "__index__"; // legacy key 别名同保留
-
-export function applyIndexColumn(sheet) {
-  if (!sheet.indexColumn) return sheet;
-  // 用户自带的 __index__ 一律报错：撞名 = 数据被静默顶替
-  assertNoReservedIndexProp(flattenColumnTree(sheet.columns).leaves);
-  const column = { prop: INDEX_PROP, label: opt.label ?? "序号" };
-  return {
-    ...sheet,
-    columns: [column, ...sheet.columns],
-    // merges 数据区相对定位 → 所有列右移一位，用户 merges 同步 +1
-    merges: sheet.merges?.map((m) => ({ ...m, col: m.col + 1 })),
-  };
-}
-```
-
-校验后、路由前**只展开一次**——worker / stream 无需各自注入
-
-<!--
-width 仅在用户显式给出时写入：此前无条件注入默认宽 6，会让 stream 的
-"features not supported (width)" 探测把库默认值当用户配置而必然告警。
-默认宽 6 由 Workbook 路径 setColumnWidth 处补。
--->
-
----
-
 ## 格式化链与缺失值口径
 
 <div class="src">src/format-utils.ts</div>
 
-```ts {2-6|8-11}
+```ts {2-5|8|9-12}
 export function resolveCellFormat(col, item) {
   const raw = item == null ? undefined : item[columnProp(col) ?? ""];
   if (!col.format) return raw ?? "";
   if (typeof col.format === "function") return col.format(raw, item);
   return applyFormat(raw, col.format);
 }
-
 // applyFormat enum 分支（各分支同一判空口径）：
 if (value == null || isBlankString(value)) return ""; // 缺失值不落 fallback
-// Object.hasOwn 而非 spec.map[key]："constructor"/"toString"
-// 沿原型链会绕过 fallback，写出 "function Object()…"
+// Object.hasOwn 而非 spec.map[key]：
+// "constructor"/"toString" 沿原型链会绕过 fallback
 const mapped = Object.hasOwn(spec.map, key) ? spec.map[key] : undefined;
+return mapped ?? spec.fallback ?? key;
 ```
 
 <!--
@@ -827,27 +761,54 @@ fallback 只服务"存在但未映射"的值。
 
 ## 判损防护
 
-<v-clicks>
+<div class="grid grid-cols-2 gap-4 mt-4 text-sm">
 
-- **两套 XML 策略** — 配置类拒绝（表名/font.name/numFormat），数据类清洗
-- **validateMerges** — 扫描线 + 最小堆，O(n²) → 线性
-- **非有限数字** — NaN/Infinity 转可见字符串，不写非法 xsd:double
-- **硬上限** — 行 1,048,576 / 列 16,384，入口与构建器双向拦截
+<div class="card" v-click>
 
-</v-clicks>
+**两套 XML 策略**
+
+配置类拒绝（表名 / `font.name` / `numFormat`）；数据类清洗（`toStr` 统一 sanitize）
+
+</div>
+
+<div class="card" v-click>
+
+**validateMerges 校验**
+
+扫描线 + 最小堆，重叠检测 O(n²) → O(n log n)
+
+</div>
+
+<div class="card" v-click>
+
+**非有限数字**
+
+NaN / Infinity 转可见字符串，绝不写非法 xsd:double
+
+</div>
+
+<div class="card" v-click>
+
+**硬上限双向拦截**
+
+行 1,048,576（含表头）/ 列 16,384；入口校验 + 构建器自保
+
+</div>
+
+</div>
 
 <!--
 配置类字符串被静默清洗会改业务语义 → assertXmlSafeText 报错并给出具体码点
 （如 U+0001）；数据文本 sanitizeXmlText 删控制字符、孤立代理项换 U+FFFD。
 validateMerges 旧实现 O(n²) 在 4 万条合并约 1s，属用户输入可触发的
-算法级 DoS 面。
+算法级 DoS 面；现为排序 + 最小堆 O(n log n)。
 -->
 
 ---
 
 <div class="kicker"><mdi-speedometer /> Benchmarks</div>
 
-## 性能基准（真实 Chrome / Node 24.21）
+## 性能基准（真实 Chrome，6 列混合类型）
 
 | 规模                      | 路径               | 实测          |
 | ------------------------- | ------------------ | ------------- |
@@ -857,10 +818,11 @@ validateMerges 旧实现 O(n²) 在 4 万条合并约 1s，属用户输入可触
 | 100,000 行 × 6 列         | Workbook 遗留路径  | 17.5s（悬崖） |
 | 100k × 6 克隆 postMessage | Worker 序列化      | ~94ms         |
 
+<p class="text-xs text-slate-400 mt-2">Node 24.21 进程内基线即产品 SLA（200 / 500 / 1000ms）：CI 设 <code>RUN_PERF=0</code> 跳过，发版流水线 <code>PERF_SLACK=4</code> 作为数量级回归门</p>
+
 <!--
-性能基线本地阈值即产品 SLA（SLACK=1）：CI / pre-push 设 RUN_PERF=0 跳过，
-发版流水线 PERF_SLACK=4 作数量级回归门。
 toBuffer 约 5.5 万行后超线性 → 路由阈值设在 5 万行。
+宽表口径（Node 24.21）见前面"单元格预算"页。
 -->
 
 ---
@@ -877,6 +839,7 @@ toBuffer 约 5.5 万行后超线性 → 路由阈值设在 5 万行。
 <!--
 ESM-only：与 Vite/现代工具链一致，旧 CJS 消费方不可用；
 私有层内联：发布面收敛、.d.ts 自包含，代价是同页双包各持一份引擎。
+构建与发布细节见 Backup"工程化底座"页。
 -->
 
 ---
@@ -913,13 +876,13 @@ transition: none
 
 ## 在线演示
 
-<div class="h-100 mt-2">
+<div class="h-full mt-2 flex flex-col">
 
-<iframe src="https://yourbusiness.github.io/marcusok/zh/play" class="w-full h-full rounded border" title="excel-exporter 在线演示"></iframe>
+<iframe src="https://yourbusiness.github.io/marcusok/zh/play" class="w-full flex-1 min-h-0 rounded border" title="excel-exporter 在线演示"></iframe>
+
+<p class="text-xs text-slate-400 mt-2 mb-0">文档站：<a href="https://yourbusiness.github.io/marcusok/zh/play">yourbusiness.github.io/marcusok/zh/play</a> · 需联网访问 GitHub Pages；离线演示请本地运行 <code>pnpm dev:play</code></p>
 
 </div>
-
-文档站：<https://yourbusiness.github.io/marcusok/zh/play>
 
 ---
 layout: section
@@ -935,7 +898,7 @@ layout: section
 <p v-motion
   :initial="{ y: 16, opacity: 0 }"
   :enter="{ y: 0, opacity: 1, transition: { duration: 560, delay: 140, ease: 'easeOut' } }"
->常量速查 · 追问备用</p>
+>常量速查 · 深潜细节 · 工程化底座</p>
 
 ---
 
@@ -959,6 +922,235 @@ layout: section
 .slidev-layout thead th { padding: 5px 10px; }
 .slidev-layout tbody td { padding: 4px 10px; }
 </style>
+
+---
+
+## 回调隔离 guardCallback
+
+<div class="src">src/index.ts</div>
+
+```ts {8-12}
+function guardCallback(cb) {
+  if (!cb) return cb;
+  const warn = (e) =>
+    console.warn("[excel-exporter] user callback threw; ignoring", e);
+  return (...args) => {
+    try {
+      const result = cb(...args);
+      // 跨 realm 的 Promise 过不了 instanceof → 按 thenable 判定
+      const thenable =
+        result !== null &&
+        (typeof result === "object" || typeof result === "function") &&
+        typeof result.then === "function";
+      if (thenable) void result.then(undefined, warn);
+    } catch (e) {
+      warn(e);
+    }
+  };
+}
+```
+
+组件卸载后的回调抛错 → 仅告警，**不触发整表重建**
+
+<!--
+类型守卫（object/function）不能省：普通回调返回 undefined，
+直接读 result.then 会抛 TypeError 被 catch 吞掉，导致每次正常回调都告警。
+隔离必须先于首个 onProgress(0) 接线：否则 onProgress(0) 抛错会裸 reject，
+worker 成功后的 onProgress(1) 抛错会落入 catch 触发主线程全量重建。
+-->
+
+---
+
+## 序号列：保留字段与展开时机
+
+<div class="src">src/sheet-normalize.ts</div>
+
+```ts {5-6|11-12}
+export const INDEX_PROP = "__index__"; // legacy key 别名同保留
+
+export function applyIndexColumn(sheet) {
+  if (!sheet.indexColumn) return sheet;
+  // 用户自带的 __index__ 一律报错：撞名 = 数据被静默顶替
+  assertNoReservedIndexProp(flattenColumnTree(sheet.columns).leaves);
+  const column = { prop: INDEX_PROP, label: opt.label ?? "序号" };
+  return {
+    ...sheet,
+    columns: [column, ...sheet.columns],
+    // merges 数据区相对定位 → 所有列右移一位，用户 merges 同步 +1
+    merges: sheet.merges?.map((m) => ({ ...m, col: m.col + 1 })),
+  };
+}
+```
+
+校验后、路由前**只展开一次**——worker / stream 无需各自注入
+
+<!--
+width 仅在用户显式给出时写入：此前无条件注入默认宽 6，会让 stream 的
+"features not supported (width)" 探测把库默认值当用户配置而必然告警。
+默认宽 6 由 Workbook 路径 setColumnWidth 处补。
+-->
+
+---
+
+## 合并区写入线性化
+
+<div class="src">src/workbook-builder.ts</div>
+
+```ts {3|8-9}
+function addMergeRanges(ws, ranges) {
+  // 引擎 addMergeCell 内部 includes 去重是 O(n²)
+  const target = ws.data?.worksheet?.mergeCells; // 能力探测私有结构
+  if (Array.isArray(target)) {
+    const seen = new Set(target);
+    for (const range of ranges) {
+      if (seen.has(range)) continue;
+      target.push(range); // O(n)
+      seen.add(range);
+    }
+    return;
+  }
+  for (const range of ranges) ws.addMergeCell(range); // 兜底
+}
+```
+
+4 万条合并：**10s+ → 线性**；配套 `refCol` 只解析前导字母服务热路径
+
+<!--
+真实源码经 unknown 类型收窄访问私有字段，此处省略类型断言。
+引擎按 1.2.0 精确钉版，升级时若内部结构变化只是回退旧性能，不会失效。
+4 万条互不重叠合并是校验性能测试的固定场景（< 3000ms 门）。
+-->
+
+---
+
+## 超时时钟：只在 postMessage 之后启动
+
+<div class="src">src/worker-exporter.ts</div>
+
+```ts {4-5}
+w.postMessage({ id, options, wasmUrl, mode });
+// 结构化克隆是主线程成本，不算 worker 处理时间；
+// 队列等待时间同样被排除
+entry.timer = setTimeout(() => {
+  if (active !== entry) return; // 只结算当前请求，排队者不被连坐
+  timedOutWorker.terminate();
+  rejectEntry(entry, noFallbackError("…timed out (worker terminated)"));
+  dispatchNext();
+}, entry.timeoutMs); // workerTimeoutMs 默认 120s
+```
+
+**noFallback**：主线程重跑同样会冻结——直接失败，由调用方重试或拆分输入
+
+<!--
+响应匹配 handleMessage 校验 active.worker === w && active.id === data.id，
+被终止旧 Worker 的迟到消息不会错误结算新请求。
+构造失败（跨域脚本 SecurityError）标记 workerBroken 防重复尝试。
+实际 postMessage 的 options 先经 stripFunctionFormats 剥离。
+-->
+
+---
+
+## 取消与派发
+
+```mermaid {theme: 'base', themeVariables: { primaryColor: '#182338', primaryTextColor: '#e2e8f0', primaryBorderColor: '#6366f1', lineColor: '#64748b', fontSize: '14px' }, scale: 0.68}
+flowchart TB
+  A["enqueue"] --> B{"已 aborted?"}
+  B -- "是" --> C["立即 reject"]
+  B -- "否" --> D["登记 abort 监听 → 入队 → dispatchNext"]
+  D --> E{"active 空闲?"}
+  E -- "是" --> F["队首 → Worker → postMessage"]
+  E -- "否" --> G["排队等待"]
+  F --> H{"事件"}
+  H -- "成功 / 失败响应" --> I["resolve / reject → dispatchNext"]
+  H -- "活动请求 abort / 超时" --> J["terminate → reject → dispatchNext"]
+  G -- "排队中 abort" --> K["移出队列 → reject（不 terminate）"]
+```
+
+单请求在途（FIFO）——共享 Worker 的固有限制，但并发导出互不误伤
+
+<!--
+排队中 abort：从队列移除并立即 reject，不触碰当前 Worker；
+当前 active abort：terminate 当前 Worker、reject、dispatchNext 用新 Worker
+继续排队请求。postMessage 同步抛错（不可克隆 payload）只 reject 当前请求，
+保留健康 Worker 给下一个请求。
+-->
+
+---
+
+## payload 剥离：不可克隆字段的防线
+
+<div class="src">src/worker-exporter.ts</div>
+
+```ts
+const { onProgress, onPhase, overlay, signal, ...rest } = options;
+// 函数与 AbortSignal 不可克隆；overlay 已由主线程消费，
+// 且可能合法携带 DOM 值（container: HTMLElement）
+return {
+  ...rest,
+  sheets: options.sheets.map((s) => ({
+    ...s,
+    columns: s.columns.map(stripColumn), // 列上的函数 format 一并移除
+  })),
+};
+// 不剥离 → 每次 postMessage 抛 DataCloneError
+// → 静默降级回主线程重建，恰好抵消 Worker 的意义
+```
+
+<!--
+真实源码解构时对局部变量做了重命名（_onProgress 等）以通过 lint，
+语义与片段一致。stripColumn 递归处理列上的函数 format 并告警，
+建议改用可克隆的 FormatSpec。主线程路径（Node / main / 降级重试）仍支持函数格式。
+-->
+
+---
+
+## 工程化底座：发布面与构建
+
+<div class="grid grid-cols-2 gap-3 mt-2 text-xs compact-cards">
+
+<div class="card">
+
+**零运行时依赖** — `modern-xlsx` / `fflate` / 私有层构建期内联，无 `dependencies`
+
+</div>
+
+<div class="card">
+
+**私有层不独立发布** — `xlsx-core`（WASM 加载 / 引擎再导出）· `progress-overlay`（遮罩 UI）
+
+</div>
+
+<div class="card">
+
+**ESM-only · `.d.ts` 自包含** — `dts: { resolve: true }` 内联引擎类型，不传导上游 `engines`
+
+</div>
+
+<div class="card">
+
+**Worker 单文件自包含 ESM** — 零 import，由打包器按资产原样发出，不依赖兄弟 chunk
+
+</div>
+
+<div class="card">
+
+**性能基线即产品 SLA** — 本地 200 / 500 / 1000ms；发版 `PERF_SLACK=4` 数量级回归门
+
+</div>
+
+<div class="card">
+
+**集成注意点** — Vite dev 需 `optimizeDeps.exclude`；Worker 脚本必须同源
+
+</div>
+
+</div>
+
+<!--
+私有层曾独立发布 npm，3.0 起停发并内联进业务包 dist，发布面收敛；
+代价是同页同时使用 excel-exporter 与 excel-preview 时主线程各持一份引擎，
+多数页面只用其一、带内容哈希的 WASM 资产通常被 HTTP 缓存去重。
+-->
 
 ---
 layout: end

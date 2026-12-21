@@ -3,13 +3,13 @@
   "private": true,
   "version": "0.0.0",
   "type": "module",
-  "description": "Slidev deck for the excel-exporter tech share, published to GitHub Pages under /marcusok/slides/.",
+  "description": "Slidev decks for marcusok tech shares, published to GitHub Pages under /marcusok/slides/.",
   "engines": {
     "node": ">=22.22.0"
   },
   "scripts": {
-    "dev": "slidev",
-    "build:deck": "slidev build --base /marcusok/slides/ --without-notes"
+    "dev": "slidev decks/excel-exporter.md",
+    "build:deck": "node scripts/build-decks.mjs"
   },
   "devDependencies": {
     "@iconify-json/mdi": "^1.2.3",
