@@ -253,7 +253,7 @@ worker（Node 下回退 main 保样式，而不是降级无样式 stream）。
 
 ## 路由决策流程图
 
-```mermaid {theme: 'base', themeVariables: { primaryColor: '#182338', primaryTextColor: '#e2e8f0', primaryBorderColor: '#6366f1', lineColor: '#64748b', fontSize: '14px' }, scale: 0.72}
+```mermaid {theme: 'base', themeVariables: { primaryColor: '#182338', primaryTextColor: '#e2e8f0', primaryBorderColor: '#6366f1', lineColor: '#64748b', fontSize: '13px' }, scale: 0.6}
 flowchart LR
   A["pickMode"] --> B{"显式 mode?"}
   B -- "stream / main" --> C["按声明执行"]
@@ -315,7 +315,7 @@ layout: section
 
 ## addSheet：数据准备流水线
 
-```mermaid {theme: 'base', themeVariables: { primaryColor: '#182338', primaryTextColor: '#e2e8f0', primaryBorderColor: '#22d3ee', lineColor: '#64748b', fontSize: '14px' }, scale: 0.8}
+```mermaid {theme: 'base', themeVariables: { primaryColor: '#182338', primaryTextColor: '#e2e8f0', primaryBorderColor: '#22d3ee', lineColor: '#64748b', fontSize: '13px' }, scale: 0.8}
 flowchart LR
   A["flattenColumnTree"] --> B["validateMerges"]
   B --> C["validateSheetLimits"]
@@ -580,7 +580,7 @@ layout: section
 
 ## 消息协议
 
-```mermaid {theme: 'base', themeVariables: { primaryColor: '#182338', primaryTextColor: '#e2e8f0', primaryBorderColor: '#22d3ee', lineColor: '#64748b', fontSize: '14px', actorBkg: '#182338', actorBorder: '#6366f1', actorTextColor: '#e2e8f0' }, scale: 0.7}
+```mermaid {theme: 'base', themeVariables: { primaryColor: '#182338', primaryTextColor: '#e2e8f0', primaryBorderColor: '#22d3ee', lineColor: '#64748b', fontSize: '13px', actorBkg: '#182338', actorBorder: '#6366f1', actorTextColor: '#e2e8f0' }, scale: 0.58}
 sequenceDiagram
   participant M as 主线程 exportInWorker
   participant W as export.worker.js
@@ -658,7 +658,7 @@ entry.timer = setTimeout(() => {
 
 ## 取消与派发
 
-```mermaid {theme: 'base', themeVariables: { primaryColor: '#182338', primaryTextColor: '#e2e8f0', primaryBorderColor: '#6366f1', lineColor: '#64748b', fontSize: '14px' }, scale: 0.72}
+```mermaid {theme: 'base', themeVariables: { primaryColor: '#182338', primaryTextColor: '#e2e8f0', primaryBorderColor: '#6366f1', lineColor: '#64748b', fontSize: '13px' }, scale: 0.6}
 flowchart LR
   A["enqueue"] --> B{"已 aborted?"}
   B -- "是" --> C["立即 reject"]
@@ -682,7 +682,7 @@ flowchart LR
 
 ## 降级链
 
-```mermaid {theme: 'base', themeVariables: { primaryColor: '#182338', primaryTextColor: '#e2e8f0', primaryBorderColor: '#a78bfa', lineColor: '#64748b', fontSize: '14px' }, scale: 0.8}
+```mermaid {theme: 'base', themeVariables: { primaryColor: '#182338', primaryTextColor: '#e2e8f0', primaryBorderColor: '#a78bfa', lineColor: '#64748b', fontSize: '13px' }, scale: 0.8}
 flowchart LR
   A["浏览器 worker 失败"] --> B{"原因?"}
   B -- "取消" --> C["AbortError · 不进降级链"]
