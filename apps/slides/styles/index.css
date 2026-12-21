@@ -1,74 +1,96 @@
-/* modern design system for the deck (global styles, auto-loaded by Slidev) */
+/* deep-aurora dark design system (global styles, auto-loaded by Slidev) */
 
 :root {
-  --acc-1: #6366f1; /* indigo  */
-  --acc-2: #8b5cf6; /* violet  */
-  --acc-3: #06b6d4; /* cyan    */
-  --ink: #0f172a; /* slate-900 */
-  --line: #e2e8f0; /* slate-200 */
+  --acc-1: #818cf8; /* indigo-400 */
+  --acc-2: #a78bfa; /* violet-400 */
+  --acc-3: #22d3ee; /* cyan-400   */
+  --ink: #e2e8f0;
+  --line: rgba(148, 163, 184, 0.16);
 }
 
+/* ---------- 全局底色：深海极光 ---------- */
+
 .slidev-layout {
-  /* 全局底色：极浅冷灰，让白色卡片/代码面板浮出层次 */
-  background: #fafbfc;
+  background:
+    radial-gradient(
+      50% 42% at 14% 10%,
+      rgba(30, 64, 175, 0.38),
+      transparent 62%
+    ),
+    radial-gradient(
+      46% 42% at 88% 84%,
+      rgba(124, 58, 237, 0.3),
+      transparent 64%
+    ),
+    radial-gradient(
+      38% 34% at 68% 22%,
+      rgba(8, 145, 178, 0.16),
+      transparent 60%
+    ),
+    linear-gradient(160deg, #050b16, #0a1226 55%, #0c0e1e);
   color: var(--ink);
 }
 
-/* ---------- 封面 / 结尾页：渐变光斑背景 + 渐变大标题 ---------- */
+.slidev-layout h1,
+.slidev-layout h2,
+.slidev-layout h3 {
+  color: #f1f5f9;
+  font-weight: 700;
+}
+
+/* ---------- 封面 / 结尾页：更强极光 + 纯白大标题 ---------- */
 
 .slidev-layout.cover,
 .slidev-layout.end {
   background:
     radial-gradient(
-      55% 45% at 18% 22%,
-      rgba(99, 102, 241, 0.14),
-      transparent 62%
+      58% 50% at 16% 18%,
+      rgba(37, 99, 235, 0.42),
+      transparent 64%
     ),
     radial-gradient(
-      48% 42% at 84% 28%,
-      rgba(6, 182, 212, 0.12),
-      transparent 62%
+      50% 46% at 86% 82%,
+      rgba(139, 92, 246, 0.36),
+      transparent 64%
     ),
     radial-gradient(
-      42% 38% at 62% 86%,
-      rgba(139, 92, 246, 0.12),
-      transparent 62%
+      40% 36% at 60% 30%,
+      rgba(34, 211, 238, 0.16),
+      transparent 60%
     ),
-    #ffffff;
+    linear-gradient(155deg, #040912, #081020 55%, #0b0d1c);
 }
 
 .slidev-layout.cover h1,
 .slidev-layout.end h1 {
-  background: linear-gradient(
-    120deg,
-    var(--acc-1),
-    var(--acc-2) 55%,
-    var(--acc-3)
-  );
-  -webkit-background-clip: text;
-  background-clip: text;
-  -webkit-text-fill-color: transparent;
-  /* 渐变裁切文字必须显式行高，否则大字号被裁切 */
-  line-height: 1.15;
+  color: #ffffff;
   font-weight: 800;
+  line-height: 1.15;
   letter-spacing: -0.02em;
+  /* 深底上的微光晕，让白字不发飘 */
+  text-shadow: 0 0 42px rgba(129, 140, 248, 0.35);
 }
 
 .slidev-layout.cover h3 {
-  color: #475569;
+  color: #cbd5e1;
   font-weight: 600;
 }
 
-/* ---------- 章节分隔页：左侧渐变竖条 + 渐变标题 + 冷灰底 ---------- */
+/* ---------- 章节分隔页：白→青渐变标题 + 左侧极光竖条 ---------- */
 
 .slidev-layout.section {
   background:
     radial-gradient(
-      40% 55% at 95% 12%,
-      rgba(99, 102, 241, 0.08),
+      42% 58% at 92% 10%,
+      rgba(34, 211, 238, 0.14),
       transparent 60%
     ),
-    #f8fafc;
+    radial-gradient(
+      40% 50% at 8% 88%,
+      rgba(124, 58, 237, 0.22),
+      transparent 62%
+    ),
+    linear-gradient(160deg, #050b16, #0a1226 55%, #0c0e1e);
 }
 
 .slidev-layout.section::before {
@@ -80,15 +102,11 @@
   width: 6px;
   border-radius: 0 6px 6px 0;
   background: linear-gradient(180deg, var(--acc-1), var(--acc-2), var(--acc-3));
+  box-shadow: 0 0 24px rgba(129, 140, 248, 0.5);
 }
 
 .slidev-layout.section h1 {
-  background: linear-gradient(
-    110deg,
-    var(--acc-1),
-    var(--acc-2) 60%,
-    var(--acc-3)
-  );
+  background: linear-gradient(110deg, #ffffff, var(--acc-3) 70%, var(--acc-2));
   -webkit-background-clip: text;
   background-clip: text;
   -webkit-text-fill-color: transparent;
@@ -98,21 +116,22 @@
 }
 
 .slidev-layout.section h1 + p {
-  color: #64748b;
+  color: #94a3b8;
   font-weight: 500;
 }
 
-/* ---------- 代码面板：圆角 + 描边 + 浮起 ---------- */
+/* ---------- 代码面板：暗色玻璃 + 微光描边 ---------- */
 
 .slidev-layout pre.slidev-code,
 .slidev-layout pre {
-  border: 1px solid var(--line);
+  border: 1px solid rgba(148, 163, 184, 0.18);
   border-radius: 14px;
   box-shadow:
-    0 1px 2px rgba(15, 23, 42, 0.05),
-    0 8px 24px -12px rgba(15, 23, 42, 0.12);
+    0 1px 2px rgba(0, 0, 0, 0.4),
+    0 14px 34px -16px rgba(2, 6, 23, 0.9);
   padding: 14px 16px;
-  background: #ffffff;
+  background: rgba(8, 15, 32, 0.82) !important;
+  backdrop-filter: blur(6px);
 }
 
 .slidev-layout pre.slidev-code,
@@ -121,7 +140,7 @@
   line-height: 1.55;
 }
 
-/* ---------- 表格：现代描边 + 表头着色 ---------- */
+/* ---------- 表格：暗色描边 + 发光表头 ---------- */
 
 .slidev-layout table {
   font-size: 0.86em;
@@ -133,21 +152,25 @@
 }
 
 .slidev-layout thead th {
-  background: linear-gradient(180deg, #f8fafc, #f1f5f9);
-  color: #334155;
+  background: linear-gradient(
+    180deg,
+    rgba(129, 140, 248, 0.14),
+    rgba(139, 92, 246, 0.1)
+  );
+  color: #c7d2fe;
   font-weight: 700;
-  border-bottom: 2px solid rgba(99, 102, 241, 0.45);
+  border-bottom: 2px solid rgba(129, 140, 248, 0.55);
 }
 
 .slidev-layout tbody td {
-  border-bottom: 1px solid #eef2f7;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.1);
 }
 
 .slidev-layout tbody tr:last-child td {
   border-bottom: none;
 }
 
-/* ---------- Mermaid 图：留白与居中 ---------- */
+/* ---------- Mermaid 图 ---------- */
 
 .slidev-layout .mermaid {
   display: flex;
@@ -155,19 +178,18 @@
   padding: 8px 0;
 }
 
-/* ---------- 卡片工具类 ---------- */
+/* ---------- 卡片：暗色玻璃 ---------- */
 
 .card {
-  background: #ffffff;
-  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.09);
   border-radius: 16px;
   padding: 16px 20px;
-  box-shadow:
-    0 1px 2px rgba(15, 23, 42, 0.04),
-    0 10px 28px -18px rgba(15, 23, 42, 0.18);
+  backdrop-filter: blur(8px);
+  box-shadow: 0 10px 34px -18px rgba(2, 6, 23, 0.9);
 }
 
-/* ---------- statement 强调页：一句话主张 ---------- */
+/* ---------- statement 强调页 ---------- */
 
 .statement {
   text-align: center;
@@ -175,25 +197,21 @@
   font-weight: 800;
   line-height: 1.3;
   letter-spacing: -0.02em;
-  background: linear-gradient(
-    110deg,
-    var(--acc-1),
-    var(--acc-2) 55%,
-    var(--acc-3)
-  );
+  background: linear-gradient(110deg, #e0e7ff, var(--acc-3) 50%, var(--acc-2));
   -webkit-background-clip: text;
   background-clip: text;
   -webkit-text-fill-color: transparent;
+  text-shadow: none;
 }
 
 .statement-sub {
   text-align: center;
-  color: #64748b;
+  color: #94a3b8;
   font-size: 1.05em;
   margin-top: 18px;
 }
 
-/* ---------- 小节眉标（kicker）：窄体大写标签 ---------- */
+/* ---------- kicker 眉标 ---------- */
 
 .kicker {
   display: inline-flex;
@@ -203,33 +221,33 @@
   font-weight: 700;
   letter-spacing: 0.14em;
   text-transform: uppercase;
-  color: #6366f1;
-  background: rgba(99, 102, 241, 0.08);
-  border: 1px solid rgba(99, 102, 241, 0.22);
+  color: #a5b4fc;
+  background: rgba(129, 140, 248, 0.1);
+  border: 1px solid rgba(129, 140, 248, 0.3);
   border-radius: 999px;
   padding: 3px 14px;
 }
 
-/* ---------- 优先级链条（mono 管道图） ---------- */
+/* ---------- 优先级链条 ---------- */
 
 .chain {
   font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
   font-size: 0.88em;
   line-height: 2;
-  color: #334155;
+  color: #cbd5e1;
 }
 
 .chain b {
-  color: #4338ca;
+  color: #a5b4fc;
   font-weight: 700;
 }
 
 .chain .arrow {
-  color: #94a3b8;
+  color: #64748b;
   padding: 0 8px;
 }
 
-/* ---------- v-click 统一升级为淡入上浮 ---------- */
+/* ---------- v-click：淡入上浮 + 暗 色 dim ---------- */
 
 .slidev-vclick-target {
   transition:
@@ -243,16 +261,15 @@
   pointer-events: none;
 }
 
-/* 上一次点击目标轻微退隐，突出当前焦点 */
 .slidev-vclick-prior {
-  opacity: 0.72;
+  opacity: 0.42;
 }
 
-/* ---------- 行内代码与引用块 ---------- */
+/* ---------- 行内代码 / 引用块 / iframe ---------- */
 
 .slidev-layout :not(pre) > code {
-  background: rgba(99, 102, 241, 0.08);
-  color: #4338ca;
+  background: rgba(129, 140, 248, 0.14);
+  color: #c7d2fe;
   border-radius: 6px;
   padding: 1px 6px;
   font-weight: 600;
@@ -260,8 +277,17 @@
 
 .slidev-layout blockquote {
   border-left: 3px solid var(--acc-1);
-  background: rgba(99, 102, 241, 0.05);
+  background: rgba(129, 140, 248, 0.07);
   border-radius: 0 10px 10px 0;
   padding: 6px 14px;
-  color: #475569;
+  color: #94a3b8;
+}
+
+.slidev-layout iframe {
+  border-color: rgba(255, 255, 255, 0.12);
+}
+
+/* 链接亮化 */
+.slidev-layout a {
+  color: var(--acc-3);
 }

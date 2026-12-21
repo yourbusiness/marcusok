@@ -1,5 +1,6 @@
 ---
 theme: default
+colorSchema: dark
 title: excel-exporter 核心逻辑剖析
 info: |
   @marcusok/excel-exporter —— 数据规模 × 保真度 × 运行环境的导出引擎工程闭环。
@@ -21,7 +22,7 @@ class: text-center
 <p v-motion
   :initial="{ opacity: 0 }"
   :enter="{ opacity: 1, transition: { duration: 640, delay: 320 } }"
-  class="text-slate-500"
+  class="text-slate-400"
 >前端基础设施 · 内部技术分享 · 2026-12</p>
 
 <!--
@@ -40,7 +41,7 @@ class: text-center
   :initial="{ y: 16, opacity: 0 }"
   :enter="{ y: 0, opacity: 1, transition: { duration: 400, delay: 0, ease: 'easeOut' } }">
 
-<div class="text-indigo-500 text-2xl"><mdi-rocket-launch-outline /></div>
+<div class="text-indigo-400 text-2xl"><mdi-rocket-launch-outline /></div>
 
 **入口与契约**
 
@@ -52,7 +53,7 @@ class: text-center
   :initial="{ y: 16, opacity: 0 }"
   :enter="{ y: 0, opacity: 1, transition: { duration: 400, delay: 90, ease: 'easeOut' } }">
 
-<div class="text-violet-500 text-2xl"><mdi-arrow-decision-outline /></div>
+<div class="text-violet-400 text-2xl"><mdi-arrow-decision-outline /></div>
 
 **路由 pickMode**
 
@@ -64,7 +65,7 @@ class: text-center
   :initial="{ y: 16, opacity: 0 }"
   :enter="{ y: 0, opacity: 1, transition: { duration: 400, delay: 180, ease: 'easeOut' } }">
 
-<div class="text-cyan-500 text-2xl"><mdi-file-table-box-outline /></div>
+<div class="text-cyan-400 text-2xl"><mdi-file-table-box-outline /></div>
 
 **Workbook 引擎**
 
@@ -76,7 +77,7 @@ class: text-center
   :initial="{ y: 16, opacity: 0 }"
   :enter="{ y: 0, opacity: 1, transition: { duration: 400, delay: 270, ease: 'easeOut' } }">
 
-<div class="text-indigo-500 text-2xl"><mdi-code-braces /></div>
+<div class="text-indigo-400 text-2xl"><mdi-code-braces /></div>
 
 **Fast stream**
 
@@ -88,7 +89,7 @@ class: text-center
   :initial="{ y: 16, opacity: 0 }"
   :enter="{ y: 0, opacity: 1, transition: { duration: 400, delay: 360, ease: 'easeOut' } }">
 
-<div class="text-violet-500 text-2xl"><mdi-worker /></div>
+<div class="text-violet-400 text-2xl"><mdi-worker /></div>
 
 **Worker 引擎**
 
@@ -100,7 +101,7 @@ class: text-center
   :initial="{ y: 16, opacity: 0 }"
   :enter="{ y: 0, opacity: 1, transition: { duration: 400, delay: 450, ease: 'easeOut' } }">
 
-<div class="text-cyan-500 text-2xl"><mdi-shield-check-outline /></div>
+<div class="text-cyan-400 text-2xl"><mdi-shield-check-outline /></div>
 
 **失败与建模**
 
@@ -118,7 +119,7 @@ class: text-center
 
 ## 全局流程图
 
-```mermaid {theme: 'neutral', scale: 0.72}
+```mermaid {theme: 'dark', scale: 0.72}
 flowchart LR
   A["exportExcel"] --> B["guardCallback + onProgress(0)"]
   B --> C["validateInput + applyIndexColumn"]
@@ -223,7 +224,7 @@ worker（Node 下回退 main 保样式，而不是降级无样式 stream）。
 
 ## 路由决策流程图
 
-```mermaid {theme: 'neutral', scale: 0.72}
+```mermaid {theme: 'dark', scale: 0.72}
 flowchart LR
   A["pickMode"] --> B{"显式 mode?"}
   B -- "stream / main" --> C["按声明执行"]
@@ -285,7 +286,7 @@ layout: section
 
 ## addSheet：数据准备流水线
 
-```mermaid {theme: 'neutral', scale: 0.8}
+```mermaid {theme: 'dark', scale: 0.8}
 flowchart LR
   A["flattenColumnTree"] --> B["validateMerges"]
   B --> C["validateSheetLimits"]
@@ -539,7 +540,7 @@ layout: section
 
 ## 消息协议
 
-```mermaid {theme: 'neutral', scale: 0.7}
+```mermaid {theme: 'dark', scale: 0.7}
 sequenceDiagram
   participant M as 主线程 exportInWorker
   participant W as export.worker.js
@@ -613,7 +614,7 @@ entry.timer = setTimeout(() => {
 
 ## 取消与派发
 
-```mermaid {theme: 'neutral', scale: 0.72}
+```mermaid {theme: 'dark', scale: 0.72}
 flowchart LR
   A["enqueue"] --> B{"已 aborted?"}
   B -- "是" --> C["立即 reject"]
@@ -637,7 +638,7 @@ flowchart LR
 
 ## 降级链
 
-```mermaid {theme: 'neutral', scale: 0.8}
+```mermaid {theme: 'dark', scale: 0.8}
 flowchart LR
   A["浏览器 worker 失败"] --> B{"原因?"}
   B -- "取消" --> C["AbortError · 不进降级链"]
@@ -710,8 +711,8 @@ layout: section
 
 <style>
 .header-demo { border-collapse: collapse; font-size: 0.9em; }
-.header-demo td { border: 1px solid #e2e8f0; padding: 6px 22px; text-align: center; background: #fff; }
-.header-demo td.g { background: rgba(99, 102, 241, 0.10); font-weight: 700; color: #4338ca; }
+.header-demo td { border: 1px solid rgba(148,163,184,0.18); padding: 6px 22px; text-align: center; background: rgba(255,255,255,0.04); }
+.header-demo td.g { background: rgba(129,140,248,0.16); font-weight: 700; color: #a5b4fc; }
 </style>
 
 <!--
@@ -905,5 +906,5 @@ layout: end
 <p v-motion
   :initial="{ opacity: 0 }"
   :enter="{ opacity: 1, transition: { duration: 600, delay: 200 } }"
-  class="text-slate-500 text-xl"
+  class="text-slate-400 text-xl"
 >Q&A</p>
