@@ -12,6 +12,7 @@
     "build:deck": "slidev build --base /marcusok/slides/ --without-notes"
   },
   "devDependencies": {
+    "@iconify-json/mdi": "^1.2.3",
     "@slidev/cli": "^53.5.2",
     "@slidev/theme-default": "^0.25.0"
   }
