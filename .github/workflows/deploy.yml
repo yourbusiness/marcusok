@@ -6,6 +6,7 @@ on:
     branches: [main]
     paths:
       - "apps/docs/**"
+      - "apps/slides/**"
       # Any package can contribute docs/registry data (versions, examples),
       # so trigger on the whole packages/ tree instead of a per-package list.
       - "packages/**"
@@ -93,6 +94,20 @@ jobs:
         # wasm/worker assets need no copying: the package locates them via
         # new URL(<file>, import.meta.url) and the bundler emits them as assets.
         run: pnpm exec turbo run build --filter=@marcusok/docs
+
+      # Slidev deck published under /slides/ of the same Pages site. It sits
+      # OUTSIDE the turbo graph on purpose (build script named `build:deck`)
+      # so root `pnpm build` / pre-push / dev pre-build stay unaffected —
+      # build it directly here via pnpm filter. Deep-slide links work without
+      # a SPA 404 fallback because the headmatter sets `routerMode: hash`
+      # (GitHub Pages only honors the site-root 404.html, not per-folder ones).
+      - name: Build slides deck (Slidev)
+        run: pnpm --filter @marcusok/slides build:deck
+
+      - name: Merge slides into Pages artifact
+        run: |
+          mkdir -p apps/docs/.vitepress/dist/slides
+          cp -r apps/slides/dist/. apps/docs/.vitepress/dist/slides/
 
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v5

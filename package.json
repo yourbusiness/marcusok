@@ -13,6 +13,7 @@
     "dev": "node scripts/dev.mjs",
     "dev:play": "node scripts/dev.mjs play",
     "dev:docs": "node scripts/dev.mjs docs",
+    "dev:slides": "node scripts/dev.mjs slides",
     "build:docs": "turbo run build --filter=@marcusok/docs",
     "preview:docs": "node scripts/dev.mjs preview-docs",
     "test": "turbo run test",
@@ -37,6 +38,7 @@
     "husky": "^9.1.7",
     "lint-staged": "^15.2.10",
     "prettier": "^3.4.2",
+    "prettier-plugin-slidev": "^1.0.5",
     "turbo": "^2.3.3",
     "typescript": "^5.9.3",
     "typescript-eslint": "^8.18.0"

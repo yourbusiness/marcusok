@@ -10,8 +10,9 @@
  * POSIX 用进程组信号（子进程以 detached 启动、自成组长，负 pid 一次杀整组）。
  *
  * 用法：
- *   node scripts/dev.mjs            # 启动全部服务
- *   node scripts/dev.mjs play       # 只启动指定服务（excel-exporter / play / docs / preview-docs）
+ *   node scripts/dev.mjs            # 启动全部服务（slides 除外，见 DEFAULT_TASKS）
+ *   node scripts/dev.mjs play       # 只启动指定服务
+ *                                   #（excel-exporter / play / docs / preview-docs / slides）
  */
 import { spawn, execSync } from "node:child_process";
 import { createRequire } from "node:module";
@@ -56,7 +57,19 @@ const TASKS = {
     args: ["preview", "--port", "4174"],
     color: "\x1b[33m", // yellow
   },
+  // Slidev 分享稿 dev 服务（默认端口 3030）。仅按需单独启动（pnpm dev:slides），
+  // 不进默认集合：分享稿不是日常开发的常驻服务，保持 pnpm dev 的既有 4 项契约。
+  slides: {
+    cwd: "apps/slides",
+    binPkg: "@slidev/cli",
+    binName: "slidev",
+    args: [],
+    color: "\x1b[34m", // blue
+  },
 };
+
+// 不带参数时启动的默认服务集合；slides 需显式 `node scripts/dev.mjs slides`。
+const DEFAULT_TASKS = ["excel-exporter", "play", "docs", "preview-docs"];
 
 /** 从指定工作区的依赖里解析 bin 的 JS 入口文件，避免经过 .CMD 包装 */
 function resolveBin(cwd, binPkg, binName) {
@@ -183,7 +196,7 @@ async function main() {
     );
     process.exit(1);
   }
-  const keys = selected.length ? selected : Object.keys(TASKS);
+  const keys = selected.length ? selected : DEFAULT_TASKS;
 
   // 等价的 turbo dev `dependsOn: ["^build"]`：先构建依赖（turbo 有缓存，很快）
   console.log("\x1b[90m[build]\x1b[0m 先执行依赖构建 turbo run build …");

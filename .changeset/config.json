@@ -9,6 +9,7 @@
   "ignore": [
     "@marcusok/play",
     "@marcusok/docs",
+    "@marcusok/slides",
     "@marcusok/xlsx-core",
     "@marcusok/progress-overlay"
   ]
