@@ -119,22 +119,47 @@ class: text-center
 
 ## 全局流程图
 
-```mermaid {theme: 'dark', scale: 0.72}
-flowchart LR
-  A["exportExcel"] --> B["guardCallback + onProgress(0)"]
-  B --> C["validateInput + applyIndexColumn"]
-  C --> D["pickMode"]
-  D --> E{"WASM 可用?"}
-  E -- "否" --> F["Fast stream 兜底"]
-  E -- "是" --> G{"route"}
-  G --> H["main"]
-  G --> I["worker"]
-  G --> J["stream"]
-  H --> K["onProgress(1) + 下载"]
-  I --> K
-  J --> K
-  K --> L["ExportResult"]
-```
+<div class="pipe mt-2">
+
+<div class="prow" v-motion
+  :initial="{ opacity: 0, x: -24 }"
+  :enter="{ opacity: 1, x: 0, transition: { duration: 480, ease: 'easeOut' } }">
+
+<div class="pnode">exportExcel<small>统一入口 · overlay</small></div>
+<div class="parrow"><mdi-arrow-right /></div>
+<div class="pnode">guardCallback<small>回调隔离</small></div>
+<div class="parrow"><mdi-arrow-right /></div>
+<div class="pnode">validateInput<small>校验 · 序号列</small></div>
+<div class="parrow"><mdi-arrow-right /></div>
+<div class="pnode">pickMode<small>双阈值路由</small></div>
+
+</div>
+
+<div class="pfan" v-motion
+  :initial="{ opacity: 0, y: 16 }"
+  :enter="{ opacity: 1, y: 0, transition: { duration: 480, delay: 200, ease: 'easeOut' } }">
+
+<div class="pcard"><div class="pmode">main</div><div class="pdesc">主线程 Workbook<br>完整样式</div></div>
+<div class="pcard"><div class="pmode">worker</div><div class="pdesc">后台线程<br>抗冻结</div></div>
+<div class="pcard"><div class="pmode">stream</div><div class="pdesc">Fast stream<br>高吞吐</div></div>
+
+</div>
+
+<div class="text-center text-xs text-slate-400 -mt-1">WASM 不可用 → 直接走 stream 兜底</div>
+
+<div class="prow" v-motion
+  :initial="{ opacity: 0, x: 24 }"
+  :enter="{ opacity: 1, x: 0, transition: { duration: 480, delay: 360, ease: 'easeOut' } }">
+
+<div class="pnode">onProgress(1)<small>每条路径恰好一次</small></div>
+<div class="parrow"><mdi-arrow-right /></div>
+<div class="pnode">隔离下载<small>失败仅告警</small></div>
+<div class="parrow"><mdi-arrow-right /></div>
+<div class="pnode hot">ExportResult<small>blob · engine · degradedFeatures</small></div>
+
+</div>
+
+</div>
 
 <!--
 出口契约：ExportResult 携带 blob/engine/mode/degradedFeatures；
@@ -143,9 +168,13 @@ flowchart LR
 
 ---
 
+<div class="h-full grid place-content-center">
+
 <div class="statement">每条导出，恰好一次 0 → 1</div>
 
 <div class="statement-sub">失败与取消同样收尾 —— 结构化 <code>{ success: false, error }</code>，永不裸 reject</div>
+
+</div>
 
 <!--
 进度契约是消费方 UI 能可靠关闭的根基：
@@ -157,20 +186,18 @@ flowchart LR
 
 ## 回调隔离 guardCallback
 
-```ts
-function guardCallback<A extends unknown[]>(cb) {
-  // 节选 index.ts
+<div class="src">src/index.ts</div>
+
+```ts {9-11}
+function guardCallback(cb) {
   if (!cb) return cb;
   const warn = (e) => console.warn("[excel-exporter] callback threw", e);
   return (...args) => {
     try {
       const result = cb(...args);
       // async 回调的第二形态：rejected promise 逃不过同步 catch
-      if (
-        result !== null &&
-        typeof result === "object" &&
-        typeof result.then === "function"
-      ) {
+      // 按 thenable 判断：iframe 等跨 realm 的 Promise 通不过 instanceof
+      if (result !== null && typeof result.then === "function") {
         void result.then(undefined, warn);
       }
     } catch (e) {
@@ -191,28 +218,30 @@ function guardCallback<A extends unknown[]>(cb) {
 
 ## 路由核心：pickMode
 
+<div class="src">src/routing.ts</div>
+
+````md magic-move
 ```ts
 export const STREAM_ROW_THRESHOLD = 50_000;
 export const STREAM_CELL_THRESHOLD = 1_500_000;
 export const WORKER_ROW_THRESHOLD = 20_000;
 export const WORKER_CELL_THRESHOLD = 250_000;
-
-export function pickMode(
-  mode,
-  totalRows,
-  totalCells,
-  browser = isBrowserEnv(),
-) {
-  const stream =
-    totalRows >= STREAM_ROW_THRESHOLD || totalCells >= STREAM_CELL_THRESHOLD;
-  const needsWorker =
-    totalRows >= WORKER_ROW_THRESHOLD || totalCells >= WORKER_CELL_THRESHOLD;
-  // auto + Node/SSR：无 Worker 全局 → stream 或 main（保样式，不降级无样式流）
-  if (!browser) return stream ? { mode: "stream" } : { mode: "main" };
-  if (!needsWorker) return { mode: "main" };
-  return { mode: "worker", workerMode: stream ? "stream" : "workbook" };
-}
 ```
+
+```ts
+const stream =
+  totalRows >= STREAM_ROW_THRESHOLD || totalCells >= STREAM_CELL_THRESHOLD;
+const needsWorker =
+  totalRows >= WORKER_ROW_THRESHOLD || totalCells >= WORKER_CELL_THRESHOLD;
+```
+
+```ts
+// auto + Node/SSR：无 Worker 全局 → stream 或 main（保样式，不降级无样式流）
+if (!browser) return stream ? { mode: "stream" } : { mode: "main" };
+if (!needsWorker) return { mode: "main" };
+return { mode: "worker", workerMode: stream ? "stream" : "workbook" };
+```
+````
 
 <!--
 显式 mode 语义：stream（浏览器进 worker）/ main（强制主线程）/
@@ -224,7 +253,7 @@ worker（Node 下回退 main 保样式，而不是降级无样式 stream）。
 
 ## 路由决策流程图
 
-```mermaid {theme: 'dark', scale: 0.72}
+```mermaid {theme: 'base', themeVariables: { primaryColor: '#182338', primaryTextColor: '#e2e8f0', primaryBorderColor: '#6366f1', lineColor: '#64748b', fontSize: '14px' }, scale: 0.72}
 flowchart LR
   A["pickMode"] --> B{"显式 mode?"}
   B -- "stream / main" --> C["按声明执行"]
@@ -286,7 +315,7 @@ layout: section
 
 ## addSheet：数据准备流水线
 
-```mermaid {theme: 'dark', scale: 0.8}
+```mermaid {theme: 'base', themeVariables: { primaryColor: '#182338', primaryTextColor: '#e2e8f0', primaryBorderColor: '#22d3ee', lineColor: '#64748b', fontSize: '14px' }, scale: 0.8}
 flowchart LR
   A["flattenColumnTree"] --> B["validateMerges"]
   B --> C["validateSheetLimits"]
@@ -296,6 +325,8 @@ flowchart LR
   F --> G["sheetAddAoa"]
   G --> H["applyLayout"]
 ```
+
+<div class="src">src/workbook-builder.ts</div>
 
 ```ts
 // 校验顺序即成本顺序：表名校验前移到数据映射之前——
@@ -314,7 +345,9 @@ validateSheetName(config.name);
 
 ## 行映射与值归一
 
-```ts
+<div class="src">src/workbook-builder.ts</div>
+
+```ts {4|6-7|9-12}
 const rows = config.data.map((item, rowIndex) =>
   columns.map((col) => {
     // 序号列：值由行号生成、不读 data，零数据复制
@@ -360,6 +393,8 @@ sheetAddAoa(ws, [...headerGrid, ...rows], { origin: "A1" }); // 批量写入
 
 <div>
 
+<div class="src">src/workbook-builder.ts</div>
+
 ```ts
 private cachedStyleIndex(style: CellStyle) {
   // 引擎 StyleBuilder.build 每次都追加
@@ -387,9 +422,10 @@ private cachedStyleIndex(style: CellStyle) {
 
 ## 合并区写入线性化
 
-```ts
+<div class="src">src/workbook-builder.ts</div>
+
+```ts {3,8-10}
 function addMergeRanges(ws, ranges) {
-  // 节选
   // 引擎 addMergeCell 内部 includes 去重是 O(n²)
   const target = ws.data?.worksheet?.mergeCells; // 能力探测私有结构
   if (Array.isArray(target)) {
@@ -458,8 +494,9 @@ xlsx (zipSync level 1 — 低压缩换吞吐)
 
 <div>
 
+<div class="src">src/fast-xlsx.ts · 单元格编码</div>
+
 ```ts
-// worksheets/sheetN.xml
 out.push(`<c r="${ref}"${s} t="n">…</c>`); // 数字
 out.push(`<c r="${ref}"${s} t="b">…</c>`); // 布尔 1/0
 out.push(`<c r="${ref}"${s} t="s">…</c>`); // 共享字符串
@@ -471,6 +508,8 @@ out.push(`<c r="${ref}"${s} t="s">…</c>`); // 共享字符串
 </div>
 
 <div>
+
+<div class="src">src/fast-xlsx.ts · 样式注册表</div>
 
 ```ts
 xfFor(numFmt) {
@@ -496,9 +535,10 @@ styles.xml 只含 numFmts + cellXfs，字体/填充/边框全默认。
 
 ## 跨阈值：格式语义不漂移
 
-```ts
+<div class="src">src/workbook-builder.ts</div>
+
+```ts {4-5}
 function withAutoNumFormat(c: ColumnConfig) {
-  // 节选
   const spec = typeof c.format === "object" ? c.format : null;
   const nf = spec ? numFormatForSpec(spec) : null; // date/datetime/number
   if (nf && !c.style?.numFormat)
@@ -540,7 +580,7 @@ layout: section
 
 ## 消息协议
 
-```mermaid {theme: 'dark', scale: 0.7}
+```mermaid {theme: 'base', themeVariables: { primaryColor: '#182338', primaryTextColor: '#e2e8f0', primaryBorderColor: '#22d3ee', lineColor: '#64748b', fontSize: '14px', actorBkg: '#182338', actorBorder: '#6366f1', actorTextColor: '#e2e8f0' }, scale: 0.7}
 sequenceDiagram
   participant M as 主线程 exportInWorker
   participant W as export.worker.js
@@ -564,6 +604,8 @@ bytes.buffer 作为 transferable 转移所有权，避免主线程再拷贝。
 ---
 
 ## payload 剥离：不可克隆字段的防线
+
+<div class="src">src/worker-exporter.ts</div>
 
 ```ts
 const { onProgress, onPhase, overlay, signal, ...rest } = options;
@@ -590,7 +632,9 @@ stripColumn 递归处理列上的函数 format 并告警，建议改用可克隆
 
 ## 超时时钟：只在 postMessage 之后启动
 
-```ts
+<div class="src">src/worker-exporter.ts</div>
+
+```ts {6-9}
 w.postMessage({ id, options, wasmUrl, mode });
 // 结构化克隆是主线程成本，不算 worker 处理时间；
 // 队列等待时间同样被排除
@@ -614,7 +658,7 @@ entry.timer = setTimeout(() => {
 
 ## 取消与派发
 
-```mermaid {theme: 'dark', scale: 0.72}
+```mermaid {theme: 'base', themeVariables: { primaryColor: '#182338', primaryTextColor: '#e2e8f0', primaryBorderColor: '#6366f1', lineColor: '#64748b', fontSize: '14px' }, scale: 0.72}
 flowchart LR
   A["enqueue"] --> B{"已 aborted?"}
   B -- "是" --> C["立即 reject"]
@@ -638,7 +682,7 @@ flowchart LR
 
 ## 降级链
 
-```mermaid {theme: 'dark', scale: 0.8}
+```mermaid {theme: 'base', themeVariables: { primaryColor: '#182338', primaryTextColor: '#e2e8f0', primaryBorderColor: '#a78bfa', lineColor: '#64748b', fontSize: '14px' }, scale: 0.8}
 flowchart LR
   A["浏览器 worker 失败"] --> B{"原因?"}
   B -- "取消" --> C["AbortError · 不进降级链"]
@@ -725,11 +769,12 @@ assertAcyclic 用 visiting/visited 双集合同时拦环与同一列对象复用
 
 ## 序号列：保留字段与展开时机
 
-```ts
+<div class="src">src/sheet-normalize.ts</div>
+
+```ts {7-8}
 export const INDEX_PROP = "__index__"; // legacy key 别名同保留
 
 export function applyIndexColumn(sheet) {
-  // 节选
   if (!sheet.indexColumn) return sheet;
   // 用户自带的 __index__ 一律报错：撞名 = 数据被静默顶替
   assertNoReservedIndexProp(flattenColumnTree(sheet.columns).leaves);
@@ -755,9 +800,10 @@ width 仅在用户显式给出时写入：此前无条件注入默认宽 6，会
 
 ## 格式化链与缺失值口径
 
-```ts
+<div class="src">src/format-utils.ts</div>
+
+```ts {2-6|8-11}
 export function resolveCellFormat(col, item) {
-  // 三行主链
   const raw = item == null ? undefined : item[columnProp(col) ?? ""];
   if (!col.format) return raw ?? "";
   if (typeof col.format === "function") return col.format(raw, item);
