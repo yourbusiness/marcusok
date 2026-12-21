@@ -10,11 +10,13 @@
  * POSIX 用进程组信号（子进程以 detached 启动、自成组长，负 pid 一次杀整组）。
  *
  * 用法：
- *   node scripts/dev.mjs            # 启动全部服务（slides 除外，见 DEFAULT_TASKS）
+ *   node scripts/dev.mjs            # 启动全部 5 项服务（见 DEFAULT_TASKS）
  *   node scripts/dev.mjs play       # 只启动指定服务
  *                                   #（excel-exporter / play / docs / preview-docs / slides）
+ *   DEV_OPEN=0 node scripts/dev.mjs # 服务就绪后不自动打开浏览器
  */
 import { spawn, execSync } from "node:child_process";
+import net from "node:net";
 import { createRequire } from "node:module";
 import { readFileSync } from "node:fs";
 import process from "node:process";
@@ -37,6 +39,7 @@ const TASKS = {
     binName: "vite",
     args: [],
     color: "\x1b[32m", // green
+    url: "http://localhost:5173", // 配了 url 的服务就绪后会自动在浏览器打开（见 openReadyUrls）
   },
   docs: {
     cwd: "apps/docs",
@@ -44,12 +47,14 @@ const TASKS = {
     binName: "vitepress",
     args: ["dev", "--port", "5174"],
     color: "\x1b[35m", // magenta
+    url: "http://localhost:5174",
   },
   // Serves the built docs site (vitepress preview). Routed through this
   // launcher for the same reason as dev: preview is also a long-lived
   // server, and spawning it via `pnpm --filter` leaves the child behind on
   // Ctrl+C on Windows (the exact hazard the usage note above describes).
   // Requires a prior `pnpm build:docs` — preview serves .vitepress/dist.
+  // 有意不配 url：它是构建产物的预览，与 docs dev 内容重复，不参与自动打开。
   "preview-docs": {
     cwd: "apps/docs",
     binPkg: "vitepress",
@@ -57,19 +62,26 @@ const TASKS = {
     args: ["preview", "--port", "4174"],
     color: "\x1b[33m", // yellow
   },
-  // Slidev 分享稿 dev 服务（默认端口 3030）。仅按需单独启动（pnpm dev:slides），
-  // 不进默认集合：分享稿不是日常开发的常驻服务，保持 pnpm dev 的既有 4 项契约。
+  // Slidev 分享稿 dev 服务。已并入默认集合（仍可单独 pnpm dev:slides 起单项），
+  // 端口固定 5175：顺延在 docs(5174)/preview-docs(4174) 之后，避开 Slidev 默认的 3030。
   slides: {
     cwd: "apps/slides",
     binPkg: "@slidev/cli",
     binName: "slidev",
-    args: [],
+    args: ["--port", "5175"],
     color: "\x1b[34m", // blue
+    url: "http://localhost:5175",
   },
 };
 
-// 不带参数时启动的默认服务集合；slides 需显式 `node scripts/dev.mjs slides`。
-const DEFAULT_TASKS = ["excel-exporter", "play", "docs", "preview-docs"];
+// 不带参数时启动的默认服务集合（5 项）。
+const DEFAULT_TASKS = [
+  "excel-exporter",
+  "play",
+  "docs",
+  "preview-docs",
+  "slides",
+];
 
 /** 从指定工作区的依赖里解析 bin 的 JS 入口文件，避免经过 .CMD 包装 */
 function resolveBin(cwd, binPkg, binName) {
@@ -187,6 +199,70 @@ function spawnTask(key) {
   return child;
 }
 
+// —— 服务就绪后自动在浏览器打开（DEV_OPEN=0 关闭）——
+
+// 单个服务从开始等待到放弃的上限；超时只跳过打开并记日志，不影响服务继续运行
+const URL_OPEN_TIMEOUT_MS = 90_000;
+
+/** 探测服务端口能否建立 TCP 连接。比解析子进程 stdout 的"就绪"标志可靠：
+ * 各工具输出格式不一且混有 ANSI 色码（vitepress 的 Local: 行会被色码切断）。 */
+function isPortOpen(url) {
+  const { hostname, port } = new URL(url);
+  return new Promise((resolve) => {
+    // host 取 localhost：vite 系在 macOS 常绑 ::1，其他环境常见 127.0.0.1；
+    // Node ≥20 的 net 默认 autoSelectFamily（Happy Eyeballs）会自动尝试两种地址族
+    const socket = net.connect({ host: hostname, port: Number(port) });
+    const finish = (ok) => {
+      socket.destroy();
+      resolve(ok);
+    };
+    socket.once("connect", () => finish(true));
+    socket.once("error", () => finish(false));
+    socket.setTimeout(1000, () => finish(false));
+  });
+}
+
+/** 用系统默认浏览器打开 URL（macOS open / Windows cmd start / Linux xdg-open） */
+function openBrowser(url) {
+  const cmd =
+    process.platform === "win32"
+      ? "cmd"
+      : process.platform === "darwin"
+        ? "open"
+        : "xdg-open";
+  // Windows 的 start 把第一个带引号参数当窗口标题，需补一个空标题占位
+  const args = process.platform === "win32" ? ["/c", "start", "", url] : [url];
+  spawn(cmd, args, { stdio: "ignore" })
+    .on("spawn", () => {
+      console.log(`[open] 已打开 ${url}`);
+    })
+    .on("error", (err) => {
+      console.error(`[open] 打开浏览器失败: ${err.message}`);
+    });
+}
+
+async function openReadyUrls(keys) {
+  // 顺序等待 + 顺序打开：严格按 keys 的既定顺序（5173 → 5174 → 5175），
+  // 即使后面的服务先就绪也不插队
+  for (const key of keys) {
+    const url = TASKS[key].url;
+    if (!url) continue;
+    const deadline = Date.now() + URL_OPEN_TIMEOUT_MS;
+    let opened = false;
+    while (!shuttingDown && Date.now() < deadline) {
+      if (await isPortOpen(url)) {
+        openBrowser(url);
+        opened = true;
+        break;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 500));
+    }
+    if (!opened && !shuttingDown) {
+      console.error(`[open] ${url} 超时未就绪，跳过自动打开`);
+    }
+  }
+}
+
 async function main() {
   const selected = process.argv.slice(2);
   const invalid = selected.filter((k) => !(k in TASKS));
@@ -224,6 +300,9 @@ async function main() {
   );
 
   for (const key of keys) spawnTask(key);
+  // 服务拉起后按顺序等就绪并自动打开浏览器。不 await：打开动作与服务生命
+  // 周期无关，也不应阻塞启动器对子进程事件的响应；DEV_OPEN=0 时跳过。
+  if (process.env.DEV_OPEN !== "0") void openReadyUrls(keys);
 }
 
 // resolveBin 在 main() 内同步抛错（未 install / bin 缺失时 require2.resolve
