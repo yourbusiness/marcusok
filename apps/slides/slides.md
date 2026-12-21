@@ -5,7 +5,7 @@ title: excel-exporter 核心逻辑剖析
 info: |
   @marcusok/excel-exporter —— 数据规模 × 保真度 × 运行环境的导出引擎工程闭环。
 routerMode: hash
-transition: slide-left
+transition: aurora-fade
 drawings:
   persist: false
 layout: cover
@@ -837,14 +837,29 @@ ESM-only：与 Vite/现代工具链一致，旧 CJS 消费方不可用；
 
 ## 总结：竞争力是工程闭环
 
-<v-clicks>
+<div v-click class="dim-reveal text-xl my-3">
 
-1. **分层清晰** — 体验层与核心编排解耦，私有层隔离引擎变更
-2. **多引擎互补** — 保真 / 吞吐 / 抗冻结，统一契约串起
-3. **一致性是契约** — 归一、日期、进度、结构化失败，全部有测试守护
-4. **防御式工程** — bundler、跨域 Worker、跨 realm 陷阱都有针对性处理
+**1 · 分层清晰** — 体验层与核心编排解耦，私有层隔离引擎变更
 
-</v-clicks>
+</div>
+
+<div v-click class="dim-reveal text-xl my-3">
+
+**2 · 多引擎互补** — 保真 / 吞吐 / 抗冻结，统一契约串起
+
+</div>
+
+<div v-click class="dim-reveal text-xl my-3">
+
+**3 · 一致性是契约** — 归一、日期、进度、结构化失败，全部有测试守护
+
+</div>
+
+<div v-click class="dim-reveal text-xl my-3">
+
+**4 · 防御式工程** — bundler、跨域 Worker、跨 realm 陷阱都有针对性处理
+
+</div>
 
 ---
 

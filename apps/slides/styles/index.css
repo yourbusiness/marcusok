@@ -131,7 +131,8 @@
     0 14px 34px -16px rgba(2, 6, 23, 0.9);
   padding: 14px 16px;
   background: rgba(8, 15, 32, 0.82) !important;
-  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
 }
 
 .slidev-layout pre.slidev-code,
@@ -247,22 +248,54 @@
   padding: 0 8px;
 }
 
-/* ---------- v-click：淡入上浮 + 暗 色 dim ---------- */
+/* ---------- 转场：fade + blur 溶解（对齐参考稿动效配方） ---------- */
+
+:root {
+  --slidev-transition-duration: 0.5s;
+}
+
+/* 非对称时序：进 0.6× ease-out，出 0.8× ease-in；blur 恒 0.2s */
+.aurora-fade-enter-active {
+  transition:
+    opacity calc(var(--slidev-transition-duration) * 0.6) ease-out,
+    filter 0.2s ease;
+}
+
+.aurora-fade-leave-active {
+  transition:
+    opacity calc(var(--slidev-transition-duration) * 0.8) ease-in,
+    filter 0.2s ease;
+}
+
+.aurora-fade-enter-from,
+.aurora-fade-leave-to {
+  opacity: 0;
+  filter: blur(5px);
+}
+
+/* ---------- v-click：由虚变实（blur 对焦），非位移 ---------- */
 
 .slidev-vclick-target {
   transition:
-    opacity 320ms cubic-bezier(0.22, 1, 0.36, 1),
-    transform 320ms cubic-bezier(0.22, 1, 0.36, 1);
+    opacity 420ms cubic-bezier(0.22, 1, 0.36, 1),
+    filter 320ms ease;
 }
 
 .slidev-vclick-hidden {
   opacity: 0;
-  transform: translateY(10px);
+  filter: blur(3px);
   pointer-events: none;
 }
 
 .slidev-vclick-prior {
   opacity: 0.42;
+}
+
+/* 可见压暗变体：揭示前半透明模糊可见（参考稿 token 压暗同款），
+   用法 <div v-click class="dim-reveal"> */
+.dim-reveal.slidev-vclick-hidden {
+  opacity: 0.3;
+  filter: blur(1.5px);
 }
 
 /* ---------- 行内代码 / 引用块 / iframe ---------- */
