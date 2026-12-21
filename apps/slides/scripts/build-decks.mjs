@@ -24,8 +24,11 @@ function resolveSlidevBin() {
   return path.join(path.dirname(pkgPath), rel);
 }
 
+// decks/ 下还存放讲稿配套的讲解文档（如 explain.md），它们不是 Slidev 入口，
+// 必须排除，否则会被当作 deck 构建并出现在导航页。
+const NON_DECK_FILES = new Set(["explain.md"]);
 const deckFiles = (await readdir(decksDir))
-  .filter((name) => name.endsWith(".md"))
+  .filter((name) => name.endsWith(".md") && !NON_DECK_FILES.has(name))
   .sort();
 if (deckFiles.length === 0) {
   console.error("[slides] decks/ 下没有找到任何分享稿（*.md）");

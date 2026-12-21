@@ -39,7 +39,7 @@ class: text-center
 
 <div>
 
-- **样式保真 vs 大文件吞吐** — Workbook 到 5 万行量级后超线性悬崖：100k 行 17.5s，Fast stream 仅 ~0.8s
+- **样式保真 vs 大文件吞吐** — Workbook 到 5 万行量级后超线性悬崖：100k 行 17.5s（Chrome 6 列），Fast stream 仅 ~0.8s
 - **主线程不能卡死** — 浏览器 ≥ 20k 行或 ≥ 25 万格自动进 Worker
 - **一致性是契约** — 跨路径存储值、日期、进度 0→1、失败结果完全一致
 
@@ -139,7 +139,7 @@ degradedFeatures 显式告知调用方，而不是静默改变结果。
 
 **configureWasm** — 零配置默认，按需覆盖
 
-`wasmUrl` / `workerUrl` / `timeoutMs` / `workerTimeoutMs`
+`wasmUrl` / `workerUrl` / `timeoutMs` / `maxRetries` / `workerTimeoutMs`
 
 </div>
 
@@ -150,7 +150,8 @@ degradedFeatures 显式告知调用方，而不是静默改变结果。
 <!--
 听众最常问的两个入口是 exportTable（antd / Element Plus 表格）与 exportEcharts；
 两者在包装层 try/catch 把适配期错误也转成结构化 { success:false, error }，
-并显式透传 dataStyle / indexColumn / overlay。
+并透传共有的 mode / download / signal / overlay；exportTable 另外透传
+dataStyle / indexColumn（exportEcharts 没有这两个选项）。
 -->
 
 ---
@@ -213,7 +214,7 @@ degradedFeatures 显式告知调用方，而不是静默改变结果。
 
 <div class="text-violet-400 text-2xl"><mdi-worker /></div>
 
-**Worker 引擎**
+**Worker 路径**
 
 后台线程 · 降级链
 
@@ -233,7 +234,7 @@ degradedFeatures 显式告知调用方，而不是静默改变结果。
 
 </div>
 
-<p class="text-center text-xs text-slate-400 mt-4">主线：一份配置 → 自动选路 → 三引擎 → 同一份语义 ｜ 30~45 分钟 + Q&amp;A ｜ 收尾：性能基准 · 设计取舍 · 在线演示 ｜ 细节深潜见 Backup</p>
+<p class="text-center text-xs text-slate-400 mt-4">主线：一份配置 → 自动选路 → 三条执行路径（两个产出引擎）→ 同一份语义 ｜ 30~45 分钟 + Q&amp;A ｜ 收尾：性能基准 · 设计取舍 · 在线演示 ｜ 细节深潜见 Backup</p>
 
 <!--
 代码片段多摘自 packages/excel-exporter/src 真实源码；个别为等价整理，
@@ -318,7 +319,7 @@ degradedFeatures 显式告知调用方，而不是静默改变结果。
 | 字段                       | 含义                                                                                 |
 | -------------------------- | ------------------------------------------------------------------------------------ |
 | `success`                  | 任何失败都 resolve 为 `false`，永不裸 reject                                         |
-| `blob` / `engine` / `mode` | 产物与路径；`engine` 才是实际产出字节的实现                                          |
+| `blob` / `engine` / `mode` | 产物与路径；`engine` 才是实际产出字节的实现（仅 modern-xlsx / fast-xlsx）            |
 | `degradedFeatures`         | stream 丢弃的特性：width / headerStyle / style / dataStyle / freezeRows / autoFilter |
 | `error`                    | 失败原因；**降级成功时也携带降级原因**（先判 `success`）                             |
 | `duration` / `rowCount`    | 耗时（Worker 含克隆往返）与数据行数                                                  |
@@ -409,9 +410,10 @@ flowchart LR
   J -- "是" --> F
 ```
 
-`mode` 是路由选择，`engine` 才是实际产出字节的实现
+`mode` 是路由选择，`engine` 才是实际产出字节的实现（仅 modern-xlsx / fast-xlsx）
 
 <!--
+产出引擎只有 modern-xlsx / fast-xlsx；Worker 是执行环境，内部跑其中之一。
 显式 worker + Node：按 stream 阈值回退主线程——达阈值走 stream，否则 main
 保样式。worker 不可用与负载超限是两件事。
 -->
@@ -507,6 +509,8 @@ const rows = config.data.map((item, rowIndex) =>
 
 `sheetAddAoa(ws, [...headerGrid, ...rows], { origin: "A1" })` 批量写入，比逐格 API 快一个数量级
 
+<p class="text-xs text-slate-400 -mt-1">等价整理：字符串分支与兜底分支（对象 / Date 等）同为 toStr → 空串归 null，此处合并展示</p>
+
 <!--
 归一细节：非有限数字（NaN/Infinity 非法 xsd:double）转可见字符串；
 字符串同样过 toStr 清洗 XML 非法字符/孤立代理项——两条路径内容逐格一致。
@@ -524,7 +528,7 @@ const rows = config.data.map((item, rowIndex) =>
 
 表头<br>
 <b>BaseCellStyle</b> <span class="arrow">→</span> 列 headerStyle ?? 表 headerStyle<br>
-<span class="text-xs text-slate-400">整体替换</span><br><br>
+<span class="text-xs text-slate-400">Base 字段级兜底；列 ↔ 表之间整体替换</span><br><br>
 
 数据<br>
 <b>BaseCellStyle</b> <span class="arrow">→</span> dataStyle <span class="arrow">→</span> 列 style<br>
@@ -592,10 +596,10 @@ xlsx (zipSync level 1 — 低压缩换吞吐)
 
 10 万行 × 6 列 ≈ **0.8s**；无格式需求时完全不输出 styles.xml
 
-<p class="text-sm text-slate-400 mt-2">同步整表在内存组装 XML，以理论最优内存换极低常数开销；不依赖 WASM，也是 WASM 不可用时的兜底路径</p>
+<p class="text-sm text-slate-400 mt-2">同步整表在内存组装 XML，放弃理论最优内存占用，换取极低常数开销；不依赖 WASM，也是 WASM 不可用时的兜底路径</p>
 
 <!--
-同步、整表在内存组装 XML：牺牲理论最优内存换极低常数开销。
+同步、整表在内存组装 XML：放弃理论最优内存占用，换取极低常数开销。
 仍是 WASM 不可用时的兜底路径（WebAssembly 不支持 → finishWithStream）。
 -->
 
@@ -652,7 +656,7 @@ xml() {
 
 <!--
 共享字符串 xml:space="preserve" 保留空白；默认样式索引 0 省略 s 属性保持紧凑。
-styles.xml 只含 numFmts + cellXfs，字体/填充/边框全默认。
+styles.xml 的可变内容只有 numFmts + cellXfs，字体/填充/边框输出固定默认项。
 -->
 
 ---
@@ -690,7 +694,7 @@ stream 端最小 styles.xml 输出同样格式码 → 跨 5 万行不出现
 layout: section
 ---
 
-<div class="kicker"><mdi-worker /> Engine 03</div>
+<div class="kicker"><mdi-worker /> Path 03</div>
 
 <h1 v-motion
   :initial="{ y: 28, opacity: 0 }"
@@ -700,7 +704,7 @@ layout: section
 <p v-motion
   :initial="{ y: 16, opacity: 0 }"
   :enter="{ y: 0, opacity: 1, transition: { duration: 560, delay: 140, ease: 'easeOut' } }"
->后台线程 · 单文件自包含 · 零 import</p>
+>后台线程执行环境 · 内部跑 Workbook 或 Fast stream · 零 import</p>
 
 ---
 
@@ -747,7 +751,7 @@ payload 剥离（函数/AbortSignal/overlay）与超时时钟细节放 Backup。
 兜底成功：success:true 且 error 携带降级原因
 （"Fallback: styles stripped (fast stream). Reason: …"），
 degradedFeatures 数组上报实际丢弃特性，供调用方监控降级率。
-正常 auto ≥ 50k 路由到 stream 不算失败兜底：success:true、不带 error。
+正常 auto 达到 stream 阈值（≥50k 行或 ≥150 万格）路由到 stream 不算失败兜底：success:true、不带 error。
 -->
 
 ---
@@ -791,7 +795,7 @@ layout: section
 
 - `leaves` — 金额、数量、客户
 - `headerRowCount` = 2
-- `headerGrid` — 2×3 文本矩阵
+- `headerGrid` — 2×3 表头文本（合并覆盖处为 null）
 - `headerCells` — 每格锚点 + span
 - `headerMerges` — `<mergeCell>` 列表
 
@@ -851,7 +855,7 @@ fallback 只服务"存在但未映射"的值。
 
 **两套 XML 策略**
 
-配置类拒绝（表名 / `font.name` / `numFormat`）；数据类清洗（`toStr` 统一 sanitize）
+配置类拒绝（表名 / `font.name` / `numFormat` / pattern / 样式枚举）；数据类清洗（`toStr` 统一 sanitize）
 
 </div>
 
@@ -938,7 +942,7 @@ ESM-only：与 Vite/现代工具链一致，旧 CJS 消费方不可用；
 
 <div v-click class="dim-reveal text-xl my-3">
 
-**2 · 多引擎互补** — 保真 / 吞吐 / 抗冻结，统一契约串起
+**2 · 多路径互补** — 保真 / 吞吐 / 抗冻结，统一契约串起
 
 </div>
 
@@ -1025,7 +1029,7 @@ layout: section
 
 <div class="src">src/index.ts</div>
 
-```ts {7-10}
+```ts {7-12}
 function guardCallback(cb) {
   if (!cb) return cb;
   const warn = (e) => console.warn("[excel-exporter] callback threw", e);
@@ -1122,7 +1126,7 @@ function addMergeRanges(ws, ranges) {
 
 <div class="src">src/worker-exporter.ts</div>
 
-```ts {4-5}
+```ts {9-14}
 // 先剥离不可克隆字段（函数 / AbortSignal / overlay），再交给结构化克隆
 w.postMessage({
   id,

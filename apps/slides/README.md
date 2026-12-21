@@ -10,16 +10,19 @@ Slidev decks for marcusok tech shares. Published to GitHub Pages under
 apps/slides/
 ├── decks/
 │   ├── excel-exporter.md     # one deck per package / talk
+│   ├── explain.md            # speaker guide (excluded from deck builds)
 │   ├── <next-deck>.md        # drop a new .md here to add a talk
 │   ├── styles/index.css      # shared design system (auto-loaded by Slidev)
 │   └── global-bottom.vue     # shared aurora background layer
-└── scripts/build-decks.mjs   # builds every decks/*.md + landing page
+└── scripts/build-decks.mjs   # builds every deck in decks/ + landing page
 ```
 
 Slidev resolves `styles/`, `global-bottom.vue` etc. relative to the entry
 file's directory, so all decks live directly in `decks/` and share one design
 system. Add a new talk by creating `decks/<name>.md` with its own headmatter
 (`title`, `routerMode: hash`, ...); the build script picks it up automatically.
+Non-deck companion docs such as `explain.md` are listed in `NON_DECK_FILES` in
+`scripts/build-decks.mjs` and skipped.
 
 ## Commands
 
