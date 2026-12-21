@@ -18,16 +18,18 @@ function mulberry32(seed: number) {
   };
 }
 
-/** 固定 8 顶点的有机形状：圆周角度 + 抖动，半径 55%–115%（含出血），
-    中心恒被覆盖（无空洞）。点数恒定是 clip-path 平滑插值的前提。 */
+/** 固定 8 顶点的有机团状光斑：随机中心（20%–80%）+ 有界半径（18%–44%），
+    保证任何种子下都是"深色底主导 + 局部光斑"，不会出现铺满整页的紫海。
+    点数恒定是 clip-path 平滑插值的前提。 */
 function blobPoints(rand: () => number): string {
+  const cx = 20 + rand() * 60;
+  const cy = 20 + rand() * 60;
   const pts: string[] = [];
   for (let i = 0; i < 8; i++) {
-    const angle = (i / 8) * Math.PI * 2 + (rand() - 0.5) * 0.9;
-    const rx = 55 + rand() * 60;
-    const ry = 55 + rand() * 60;
-    const x = 50 + Math.cos(angle) * rx;
-    const y = 50 + Math.sin(angle) * ry;
+    const angle = (i / 8) * Math.PI * 2 + (rand() - 0.5) * 1.1;
+    const r = 18 + rand() * 26;
+    const x = cx + Math.cos(angle) * r;
+    const y = cy + Math.sin(angle) * r;
     pts.push(`${x.toFixed(1)}% ${y.toFixed(1)}%`);
   }
   return `polygon(${pts.join(", ")})`;
@@ -71,16 +73,16 @@ const blobC = computed(() => blob(nav.currentSlideNo.value + 53));
 
 .blob-a {
   background: linear-gradient(to right, #4338ca, #7c3aed);
-  opacity: 0.4;
+  opacity: 0.35;
 }
 
 .blob-b {
   background: linear-gradient(to left, #a855f7, #6366f1);
-  opacity: 0.4;
+  opacity: 0.35;
 }
 
 .blob-c {
   background: linear-gradient(to top, #67e8f9, #a5b4fc);
-  opacity: 0.2;
+  opacity: 0.18;
 }
 </style>
