@@ -7,6 +7,59 @@
 
 ---
 
+## 核心概念基础（上台前速览）
+
+> 这一节不是讲稿正文，只为把后面反复出现的几个名词说清楚；台上按需点到即止，不必逐条念。
+
+先用一张关系图串起来：
+
+```text
+一份 ExportOptions
+  → pickMode 选路
+     ├─ Workbook 引擎：modern-xlsx（Rust → WebAssembly）→ 写 OOXML
+     ├─ Fast stream 引擎：fast-xlsx（纯 JS）→ 直接写 OOXML + fflate 压缩
+     └─ Worker：后台线程执行环境，内部跑上面任一引擎
+最终产物：.xlsx = ZIP 包里的 OOXML XML 文件
+```
+
+### modern-xlsx（Workbook 引擎）
+
+**一句话版**：Workbook 路径底层用的是第三方开源库 modern-xlsx——用 Rust 写核心、编译成 WebAssembly，负责按 OOXML 规范产出带完整样式的 `.xlsx`。
+
+- **来源**：第三方开源 npm 包（MIT），仓库 `ABCrimson/modern-xlsx`，本仓锁定 `1.2.0`（见 `packages/excel-exporter/THIRD_PARTY_NOTICES.md`），不是本仓自研引擎。
+- **接入方式**：私有层 `packages/xlsx-core` 是唯一接入点（WASM 加载 / `configureWasm` / 引擎 API 再导出）；构建时把它的 JS 胶水与 `modern-xlsx.wasm`（约 1.9MB）整体打进 `@marcusok/excel-exporter` 的 `dist`，消费方无需单独安装。
+- **主要作用（Slide 11 · Engine 01）**：创建 Workbook / Worksheet、`sheetAddAoa` 批量写数据、完整样式（字体 / 填充 / 边框 / 对齐 / 数字格式）、布局（列宽 / 冻结 / 筛选 / 合并）、`toBuffer()` 序列化；另提供 `dateToSerial`、`encodeCellRef` 等工具。
+- **为什么还需要 Fast stream**：`Workbook.toBuffer()` 在约 5.5 万行后出现超线性悬崖（100k×6 约 17.5s），所以大文件走本仓纯 JS 自写的 `fast-xlsx`（无 WASM）；两条路同产 OOXML，只是样式能力与性能取舍不同。
+
+### OOXML（Excel 文件格式）
+
+**一句话版**：`.xlsx` 本质上是一个 ZIP 包，里面按 OOXML 标准放了一组 XML 文件；谁能按规范写出这些 XML，谁就能产出 Excel 能打开的文件。
+
+- **是什么**：Office Open XML（ECMA-376 / ISO/IEC 29500），微软提出的 Office 文档开放标准，`.xlsx` / `.docx` / `.pptx` 都基于它。
+- **一个 `.xlsx` 的结构（Slide 16）**：`[Content_Types].xml`、`_rels/.rels`、`xl/workbook.xml`、`xl/_rels/workbook.xml.rels`、`xl/worksheets/sheetN.xml`，以及按需出现的 `xl/sharedStrings.xml`（共享字符串表）与 `xl/styles.xml`（最小数字格式表）；最后由 fflate `zipSync` 压缩成 `.xlsx` 字节。
+- **两条引擎的分工**：modern-xlsx 写完整 OOXML（含完整样式）；Fast stream 手写最小合法 OOXML（不写单元格样式，但保留多级表头、合并、数字 / 日期 numFmt）。
+- **与「损坏文件防护」的关系（Slide 25）**：Excel 严格校验 OOXML——非法表名 / 越界或重叠的合并 / `<v>NaN</v>` / XML 非法字符 / 超过 1,048,576 行 × 16,384 列，都会让 Excel 弹「需要修复」而导出仍报 `success: true`。所以配置类直接拒绝、数据类统一清洗、非有限数转字符串、硬上限双向校验。
+
+### WebAssembly（WASM）
+
+**一句话版**：WebAssembly 是浏览器和 Node 都能执行的二进制指令格式，Rust / C / C++ 等语言可以编译成 `.wasm` 模块供 JS 调用，速度接近原生；modern-xlsx 的 Rust 核心就是以这种形式运行的。
+
+- **是什么**：一种面向栈式虚拟机的可移植二进制格式（W3C 标准），不是替代 JavaScript，而是给 JS 提供一个高性能、沙箱化的底层计算模块；主流浏览器与 Node 都内置支持。
+- **在本项目的用法**：modern-xlsx 的 Rust 核心编译为 `modern-xlsx.wasm`（约 1.9MB），随包 `dist` 分发；浏览器通过 `fetch` + 编译加载，Node 走 `initWasmSync` 同步读盘（`packages/xlsx-core/src/wasm-loader.ts`）；`configureWasm` 可覆盖 `wasmUrl`、`timeoutMs`（默认 10s）、`maxRetries`（默认 3）等。
+- **和其他概念的关系**：只有 Workbook 路径依赖 WASM；Fast stream 是纯 JS，完全不用 WASM；出问题时的 `init` 阶段就是它的加载与初始化。
+- **失败面（Slide 21）**：浏览器不支持 WebAssembly 或加载失败时，需要 WASM 的路径直接降级到无样式的 Fast stream（无 styled 路径可回退）；Worker 里的 WASM 初始化单独计时，`init` 阶段只在真正初始化时上报一次；主线程加载失败还可能触发主线程重试 / stream 兜底。
+
+### Web Worker（执行环境）
+
+**一句话版**：浏览器的主线程还负责页面渲染和交互，几万行同步导出会把页面卡死；Web Worker 是浏览器的后台线程，可以把导出计算丢过去，主线程继续响应界面。
+
+- **是什么**：浏览器提供的多线程机制；Worker 有独立全局作用域、不能碰 DOM，只能通过 `postMessage` 与主线程通信（结构化克隆有成本；`ArrayBuffer` 可作为 transferable 转移所有权避免拷贝）。
+- **在本项目的职责（Slide 19 · Path 03）**：**执行环境而不是第三个引擎**——内部跑 Workbook（modern-xlsx）或 Fast stream（fast-xlsx）。浏览器自动模式下，数据行 ≥ 20,000 或单元格 ≥ 250,000 进 Worker（Slide 08 / 09）；Node / SSR 没有 Web Worker，回退主线程。
+- **工程约束（Slide 20 / 21 / 37 / 38）**：单文件自包含 ESM、零 import；函数格式与 `AbortSignal` 不可克隆（Worker 路由剥离函数格式并告警，推荐 FormatSpec）；单 Worker + FIFO 队列；`bytes.buffer` 以 transferable 返回；超时默认 120s，从 `postMessage` 之后计时，超时与 `terminateWorker` 标 `noFallback`；用户取消则终止当前 Worker。
+- **克隆成本**：100k × 6 的 `postMessage` 结构化克隆约 94ms（Slide 26）——小数据量进 Worker 不划算，所以有 20k 行 / 25 万格门槛。
+
+---
+
 ## 讲者总纲
 
 ### 一句话主张
@@ -53,11 +106,12 @@
 ### Slide 01 · 封面：@marcusok/excel-exporter
 
 - **建议时长**：30 秒
-- **本页目标**：开场定调，30 秒内点出主题与三组张力（封面只留标题与日期）。
+- **本页目标**：开场定调，30 秒内点出主题与核心技术栈（封面只留标题与日期，技术栈靠口播带过）。
 - **讲解顺序**：
   1. 口播定位：「大家好，今天分享的是 `@marcusok/excel-exporter`，一个面向前端管理后台的 Excel 导出引擎，属于内部技术分享。今天不按 API 清单讲，而是按它最核心的三组矛盾展开。」
-  2. 口播主线：「数据规模、保真度、运行环境——这三者互相拉扯；我要讲的是它们怎么被做成一个工程闭环：一份配置进来，引擎自动选路，最后交出同一份语义。」
-  3. 预告：「你会看到三条执行路径，但只需要记一套入口契约和一套一致性规则。」
+  2. 口头点到核心技术栈（点到即止，后续章节展开；完整概念见文首「核心概念基础」）：「先看一下核心技术栈——modern-xlsx 是 Rust + WASM 的样式引擎，Fast stream 是纯 JS 手写 OOXML，再加一个 Web Worker 执行环境；细节在后面章节慢慢展开。」
+  3. 口播主线：「数据规模、保真度、运行环境——这三者互相拉扯；我要讲的是它们怎么被做成一个工程闭环：一份配置进来，引擎自动选路，最后交出同一份语义。」
+  4. 预告：「你会看到三条执行路径，但只需要记一套入口契约和一套一致性规则。」
 - **提醒**：封面别超过 30 秒，不在这里讲版本号与目录。
 - **过渡**：「先回答第一个问题：为什么已经有那么多 Excel 库，我们还要做它。」
 
