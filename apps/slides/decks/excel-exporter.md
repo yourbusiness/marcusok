@@ -576,19 +576,17 @@ layout: section
 
 ## ZIP 产物分解
 
-`.xlsx` = ZIP 包；`zipSync` level 1 低压缩换吞吐
+| 文件                         | 作用（生成时机）                                                               |
+| ---------------------------- | ------------------------------------------------------------------------------ |
+| `[Content_Types].xml`        | 类型清单：声明每个部件是什么（总是）                                           |
+| `_rels/.rels`                | 包入口指针：指向 `xl/workbook.xml`（总是）                                     |
+| `xl/workbook.xml`            | 工作簿骨架：sheet 列表 + `r:id`（总是）                                        |
+| `xl/_rels/workbook.xml.rels` | 关系对照表：`rId` → 各部件路径（总是）                                         |
+| `xl/worksheets/sheetN.xml`   | 真正的数据：`<row>` / `<c>` 逐格 + `mergeCells`（每个 sheet）                  |
+| `xl/sharedStrings.xml`       | 字符串池：文字只存一份，单元格写索引（有字符串时）                             |
+| `xl/styles.xml`              | 最小样式表：`numFmts` + `cellXfs`，字体/填充/边框固定默认（有日期/数字格式时） |
 
-| 文件                         | 生成时机          | 作用                                                              |
-| ---------------------------- | ----------------- | ----------------------------------------------------------------- |
-| `[Content_Types].xml`        | 总是              | 类型清单：声明每个部件是什么                                      |
-| `_rels/.rels`                | 总是              | 包入口指针：指向 `xl/workbook.xml`                                |
-| `xl/workbook.xml`            | 总是              | 工作簿骨架：sheet 列表（名称 + `r:id`）                           |
-| `xl/_rels/workbook.xml.rels` | 总是              | 关系对照表：`rId` → 各部件路径（sheet / sharedStrings / styles）  |
-| `xl/worksheets/sheetN.xml`   | 每个 sheet        | 真正的数据：`<row>` / `<c>` 逐格 + `mergeCells`                   |
-| `xl/sharedStrings.xml`       | 有字符串时        | 字符串池：文字只存一份，单元格写索引                              |
-| `xl/styles.xml`              | 有日期/数字格式时 | 最小样式表：`numFmts` + `cellXfs`（字体 / 填充 / 边框为固定默认） |
-
-10 万行 × 6 列 ≈ **0.8s**；无格式需求时完全不输出 styles.xml
+`.xlsx` = ZIP 包；`zipSync` level 1 低压缩换吞吐：10 万行 × 6 列 ≈ **0.8s**，无格式需求时不输出 styles.xml
 
 <p class="text-sm text-slate-400 mt-2">同步整表组装 XML：以内存换吞吐；无 WASM，也是兜底路径</p>
 
