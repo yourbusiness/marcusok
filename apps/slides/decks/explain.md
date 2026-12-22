@@ -122,8 +122,19 @@
 - **讲解顺序**：
   1. 指左侧第一、二条，先给结论再给数字：「第一，样式保真 vs 大文件吞吐。带完整样式的 Workbook 路径到 5 万行量级会出现超线性悬崖——真实 Chrome 里 100k 行 × 6 列约 17.5 秒；Fast stream 同样 100k 行约 0.8 秒，代价是丢样式。第二，主线程不能卡死：浏览器自动模式下 ≥ 20k 行或 ≥ 25 万格会自动进 Worker。」
   2. 指第三条：「第三，一致性是契约。跨路径的存储值、日期、进度 0→1、失败结果必须完全一致。不能因为数据跨过阈值，导出结果就悄悄变样。」
-  3. 指右侧代码：「而调用方只写这一份声明式配置——filename、sheets、columns，列上用 `FormatSpec` 描述格式、用 `StylePresets.currency` 描述样式，data 是 rows。它不需要知道最后走哪条路；返回的 result 带 success、blob、engine、mode，降级时才有 degradedFeatures。」
+  3. **右侧代码（用法示例）逐项指读**——按「入口 → 顶层字段 → sheet 配置 → 列配置 → 返回值」顺序讲（现场 2 分钟版只点入口、列配置、返回值三处；下面拆解供备课与追问备用）：
+     - **入口**：`exportExcel(options)` 是统一导出入口，返回 `Promise<ExportResult>`；浏览器里默认挂全屏进度遮罩（`overlay: false` 关闭），任何失败都 resolve 成 `{ success: false, error }`，不会裸 reject。
+     - **`filename: "sales-2026"`**：下载文件名；入口校验必须是非空字符串，下载时缺 `.xlsx` 后缀会自动补。
+     - **`sheets`**：数组，支持一次导出多个 sheet；这里只给一个 `name: "Sales"`——表名 1–31 字符，不能含 `: \ / ? * [ ]`、不能首尾是撇号，非法表名导出前就结构化报错。
+     - **`indexColumn: true`**：引擎内部在数据区前注入一列序号（默认表头「序号」、默认宽 6、从 1 开始）；值由行号生成、不读 `data`，也不改调用方的 `data` / `columns`，用户 `merges` 自动右移一列。传对象可定制 `label` / `width` / `start` / `style` / `headerStyle`（细节见 Slide 34）。
+     - **`freezeRows: 1`**：冻结首行表头；只有 Workbook（modern-xlsx）路径生效，走 stream 会丢弃并计入 `degradedFeatures`。
+     - **`columns`**：`{ prop: "product", label: "产品" }` 是叶子列——`prop` 对应每行对象的字段名，`label` 是表头文本；没有 `format` 时原样取值（`raw ?? ""`）。
+     - **`format: { type: "number", decimals: 2 }`**：声明式 `FormatSpec`（可结构化克隆、能跨 Worker；函数形式只能主线程）。number 分支口径：`null` / `undefined` / 空串 / 纯空白 → 空单元格（不会被 `Number("") === 0` 变成 0）；其余转数字，有限数保留全精度，NaN / Infinity 转可见字符串。`decimals: 2` 只是显示层——Workbook 路径由 `withAutoNumFormat` 推导 numFmt 注入列样式，stream 路径用最小 `styles.xml` 输出同一格式码，存储值仍是全精度（细节见 Slide 18 / 24）。
+     - **`style: StylePresets.currency`**：8 个内置预设之一，展开即 `{ numFormat: "#,##0.00", alignment: { horizontal: "right" } }`（千分位两位小数 + 右对齐）；列上显式 `style.numFormat` 优先于 `format` 推导出的 numFmt。
+     - **`data: rows`**：`Record<string, unknown>[]`，按各列的 `prop` 取值；调用方无需声明规模，引擎按「行数 × 单元格数」自动选路。
+     - **返回值 `result`**：`success` 永远先判；`blob` 是产物，`engine` 是实际产出字节的实现（`modern-xlsx` / `fast-xlsx`），`mode` 是实际走的路径（`main` / `worker` / `stream`）；`degradedFeatures` 只在有特性被 stream 丢弃时出现（这段示例若因规模超阈值走 stream，会列出 `style` 与 `freezeRows`）；另有 `error`（降级成功时也携带降级原因）、`duration`、`rowCount`。
   4. 口播背景：「这是同仓五个业务包之一；仓库里还有 Excel / Word / PDF / PPT 预览，今天只讲 Excel 导出这一个包。」
+- **口径提醒（备问）**：示例里 `style: StylePresets.currency` 自带 `numFormat: "#,##0.00"`，Workbook 路径按「显式 `style.numFormat` 优先」显示带千分位的两位数；而 stream 路径的 `columnNumFmt` 只看 `format` 规格（这里 `decimals: 2`、未设 `thousands` → `0.00`，无千分位），且 `style` 整体丢弃。若要让这份配置跨 50k 阈值显示完全一致，把 `thousands: true` 写进 FormatSpec：`{ type: "number", decimals: 2, thousands: true }`。
 - **强调句**：「这一页三个词——保真、性能、一致性——后面每一页都在为其中一个服务。样式换吞吐时，我们不静默改变结果，而是用 `degradedFeatures` 显式告诉调用方。」
 - **过渡**：「那这份配置背后，引擎暴露了哪些入口？」
 
