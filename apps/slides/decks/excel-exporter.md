@@ -962,7 +962,7 @@ transition: none
 
 <iframe src="https://yourbusiness.github.io/marcusok/zh/play" class="w-full flex-1 min-h-0 rounded border" title="excel-exporter 在线演示"></iframe>
 
-<p class="text-xs text-slate-400 mt-2 mb-0">在线演示：<a href="https://yourbusiness.github.io/marcusok/zh/play">yourbusiness.github.io/marcusok/zh/play</a></p>
+<p class="text-xs text-slate-400 mt-2 mb-0">在线演示：<a href="https://yourbusiness.github.io/marcusok/zh/play" target="_blank" rel="noopener noreferrer">yourbusiness.github.io/marcusok/zh/play</a></p>
 
 </div>
 
